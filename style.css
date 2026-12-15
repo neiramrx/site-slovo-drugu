@@ -646,14 +646,11 @@ body.light .msg-edit-ta{background:#fff; color:var(--text); border-color:var(--b
   background:linear-gradient(90deg,var(--accent),var(--accent2));color:#fff;
   font-size:13.5px;line-height:1.4;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 
-  /* ============ ЗАКРЫТЫЙ РЕЖИМ: сайт виден только после входа ============ */
-#lockOverlay{
-  position:fixed; inset:0; z-index:900;
-  background:var(--bg);
-}
+/* ============ ЗАКРЫТЫЙ РЕЖИМ: сайт виден только после входа ============ */
+#lockOverlay{position:fixed; inset:0; z-index:900; background:var(--bg)}
 body:not(.locked) #lockOverlay{display:none}
 body.locked{overflow:hidden}
-body.locked #authModal{display:flex !important; z-index:1000}
-body.locked #authClose{display:none}
-#toast{z-index:1100}
+body.locked #authModal{display:grid !important; z-index:1000}
+body.locked #authClose{display:none !important}
+body.locked .toast{z-index:1100}
 .cloud-banner{z-index:1200}

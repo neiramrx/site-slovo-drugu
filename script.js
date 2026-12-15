@@ -23,6 +23,12 @@ const pairKey=(a,b)=>[a,b].sort((x,y)=>x-y).join('_');
 const peerOf=k=>+k.split('_').find(x=>+x!==session);
 const local={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return (v===null||v===undefined)?d:v}catch(e){return d}},set(k,v){localStorage.setItem(k,JSON.stringify(v))}};
 
+/* ---------- МГНОВЕННОЕ ВОССТАНОВЛЕНИЕ СЕССИИ (ещё до обращения к базе) ---------- */
+try{
+  const bs=local.get('sf_session',null), bself=local.get('sf_self',null);
+  if(bs&&bself&&bself.id===bs){ session=bs; if(!users.find(u=>u.id===bs))users.push(bself); }
+}catch(e){}
+
 /* ---------- ТОСТ И ПЛАШКА ОШИБКИ ---------- */
 let toastTimer=null;
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2400)}
@@ -41,14 +47,22 @@ async function initCloud(){
     const mod=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     sb=mod.createClient(SB_URL,SB_KEY);
     cloudOK=true; return true;
-  }catch(e){ cloudError('Не удалось загрузить модуль базы — проверьте интернет и обновите страницу'); return false; }
+  }catch(e){}
+  try{
+    const mod=await import('https://esm.sh/@supabase/supabase-js@2');
+    sb=mod.createClient(SB_URL,SB_KEY);
+    cloudOK=true; return true;
+  }catch(e){}
+  cloudError('Не удалось загрузить модуль базы — проверьте интернет и обновите страницу');
+  return false;
 }
 async function kvGet(key){const {data,error}=await sb.from('kv').select('value').eq('key',key).maybeSingle();if(error)throw error;return data?data.value:null}
 async function kvSet(key,value){const {error}=await sb.from('kv').upsert({key,value,updated_at:new Date().toISOString()});if(error)throw error}
 async function kvMutate(key,fn){const cur=(await kvGet(key))||{};const nv=fn(cur);await kvSet(key,nv);return nv}
 let pushQueue=Promise.resolve();
 function pushSite(){const v={users,posts,comms};pushQueue=pushQueue.then(()=>kvSet('site',v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились'))}
-function pushMy(){if(!session)return;const v={friends,requests,sent,joined,liked,bookmarked,reposted,notifSeen,readMap,chatKeys};pushQueue=pushQueue.then(()=>kvSet('user:'+session,v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились'))}
+function pushMy(){if(!session)return;const _u=users.find(x=>x.id===session);if(_u){try{local.set('sf_self',_u)}catch(e){}}
+const v={friends,requests,sent,joined,liked,bookmarked,reposted,notifSeen,readMap,chatKeys};pushQueue=pushQueue.then(()=>kvSet('user:'+session,v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились'))}
 function saveAll(){pushSite();pushMy()}
 async function siteMutate(fn){const cur=(await kvGet('site'))||{users,posts,comms};const nv=fn(cur);await kvSet('site',nv);users=nv.users;posts=nv.posts;comms=nv.comms||[];users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}})}
 async function userMutate(id,fn){const cur=(await kvGet('user:'+id))||{};return await kvMutate('user:'+id,fn)}
@@ -57,11 +71,17 @@ async function chatMutate(key,fn){return await kvMutate('chat:'+key,fn)}
 async function uploadSafe(file,ext){
   try{
     const path='m/'+Date.now()+'_'+Math.random().toString(36).slice(2,8)+ext;
-    const {error}=await sb.storage.from('media').upload(path,file,{cacheControl:'31536000'});
+    const up=sb.storage.from('media').upload(path,file,{cacheControl:'31536000'});
+    const guard=new Promise((_,rej)=>setTimeout(()=>rej(new Error('загрузка не отвечает дольше 60 секунд')),60000));
+    const {error}=await Promise.race([up,guard]);
     if(error)throw error;
     const {data}=sb.storage.from('media').getPublicUrl(path);
     return data.publicUrl;
-  }catch(e){ toast('Не удалось загрузить файл — проверьте связь'); return null }
+  }catch(e){
+    const m=(e&&e.message)?e.message:'ошибка связи';
+    toast('Не удалось загрузить файл: '+m);
+    return null;
+  }
 }
 function delStorage(url){
   const i=url.indexOf('/object/public/media/');
@@ -98,7 +118,11 @@ async function loadCloud(){
   users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}});
   session=local.get('sf_session',null);
   if(session && !users.find(u=>u.id===session)) session=null;
-  if(session) await loadMy();
+  if(session){
+    await loadMy();
+    const su=users.find(u=>u.id===session);
+    if(su){ try{local.set('sf_self',su)}catch(e){} }
+  }
   await loadChats();
 }
 async function loadMy(){
@@ -159,6 +183,10 @@ async function syncTick(){
         }
         if(grew){ if($('#view-messages').classList.contains('active'))renderMessenger(); }
       }
+    }
+    if(!cloudBooted){
+      cloudBooted=true;
+      buildTicker();renderPossible();updateHeader();updateBadges();renderProfile();
     }
     rerenderActive();
   }catch(e){ /* тихо: сеть могла мигнуть */ }
@@ -737,26 +765,9 @@ $('#settingsLogout').addEventListener('click',logout);
 
 /* ---------- АВТОРИЗАЦИЯ (через общую базу) ---------- */
 function openAuth(){$('#authModal').classList.add('open')}
-function closeAuth(){
-  if(!session&&document.body.classList.contains('gate'))return; /* без входа окно закрыть нельзя */
-  $('#authModal').classList.remove('open');
-}
+function closeAuth(){$('#authModal').classList.remove('open')}
 $('#authClose').addEventListener('click',closeAuth);
 $('#authModal').addEventListener('click',e=>{if(e.target===$('#authModal'))closeAuth()});
-
-/* ---------- ЗАПРЕТ ДОСТУПА: сайт скрыт, пока нет входа ---------- */
-function applyGate(){
-  const locked=!session;
-  document.body.classList.toggle('gate',locked);
-  const x=$('#authClose');
-  if(x)x.style.display=locked?'none':'';
-  if(locked){
-    openAuth();
-    const regBtn=$$('.tab-btn').find(b=>b.dataset.tab==='reg');
-    if(regBtn)regBtn.click();
-  }
-}
-
 $$('.tab-btn').forEach(b=>b.addEventListener('click',()=>{
   $$('.tab-btn').forEach(x=>x.classList.toggle('active',x===b));
   $('#loginForm').hidden=b.dataset.tab!=='login';
@@ -767,36 +778,36 @@ $('#loginForm').addEventListener('submit',async e=>{
   const email=$('#loginEmail').value.trim().toLowerCase(),pass=$('#loginPass').value;
   const u=users.find(x=>(x.email||'').toLowerCase()===email&&x.pass===pass);
   if(!u){toast('Неверная почта или пароль');return}
-  session=u.id;local.set('sf_session',session);
+  session=u.id;local.set('sf_session',session);local.set('sf_self',u);
   await loadMy();await loadChats();
-  applyGate();closeAuth();updateHeader();updateBadges();
+  closeAuth();applyLock();updateHeader();updateBadges();
   toast('С возвращением, '+u.name.split(' ')[0]+'!');showView('feed');
 });
 $('#regForm').addEventListener('submit',async e=>{
   e.preventDefault();
+  if(!cloudBooted){toast('Подключаюсь к базе — попробуйте через несколько секунд');return}
   const name=$('#regName').value.trim(),email=$('#regEmail').value.trim().toLowerCase(),pass=$('#regPass').value;
-  if(!name){toast('Укажите имя и фамилию');return}
   if(users.find(x=>(x.email||'').toLowerCase()===email)){toast('Эта почта уже зарегистрирована');return}
   const u={id:Date.now(),name,email,pass,color:PALETTE[users.length%PALETTE.length],city:'',bio:'',media:{photos:[],videos:[],audio:[],thoughts:[]}};
   users.push(u);
   await kvSet('site',{users,posts,comms});
-  session=u.id;local.set('sf_session',session);
+  session=u.id;local.set('sf_session',session);local.set('sf_self',u);
   await kvSet('user:'+session,{friends:[],requests:[],sent:[],joined:[],liked:[],bookmarked:[],reposted:[],notifSeen:false,readMap:{},chatKeys:[]});
   friends=[];requests=[];sent=[];joined=[];liked=[];bookmarked=[];reposted=[];readMap={};chatKeys=[];notifSeen=false;
   await loadChats();
-  applyGate();closeAuth();updateHeader();updateBadges();
+  closeAuth();applyLock();updateHeader();updateBadges();
   toast('Добро пожаловать, '+name.split(' ')[0]+'!');showView('profile');
 });
 function logout(){
   session=null;local.set('sf_session',null);
   friends=[];requests=[];sent=[];joined=[];liked=[];bookmarked=[];reposted=[];readMap={};chatKeys=[];
   chats=[];notifSeen=false;
+  applyLock();
   updateHeader();updateBadges();toast('Вы вышли из аккаунта');showView('feed');
-  applyGate();
 }
 
 /* ---------- МЕНЮ ПОЛЬЗОВАТЕЛЯ ---------- */
-$('#headerUser').addEventListener('click',e=>{e.stopPropagation();if(session)$('#userMenu').classList.toggle('open')});
+$('#headerUser').addEventListener('click',e=>{e.stopPropagation();$('#userMenu').classList.toggle('open')});
 document.addEventListener('click',e=>{const m=$('#userMenu');if(m.classList.contains('open')&&!m.contains(e.target))m.classList.remove('open')});
 $$('#userMenu a').forEach(a=>a.addEventListener('click',e=>{
   e.preventDefault();
@@ -828,7 +839,6 @@ function closeNotif(){
 }
 $('#bellBtn').addEventListener('click',e=>{
   e.stopPropagation();
-  if(!session){openAuth();return}
   if(notifOpen){closeNotif();return}
   notifOpen=true;renderNotifPanel();
   $('#notifPanel').classList.add('open');updateBellBadge();
@@ -1176,6 +1186,47 @@ attachEmoji($('#postText'),$('.composer-actions'),$('#publishBtn'));
 const wActs=$('#wallComposer .composer-actions');
 attachEmoji($('#wallText'),wActs,wActs.querySelector('.chip'));
 
+
+/* ---------- ЗАКРЫТЫЙ РЕЖИМ: сайт виден только после входа ---------- */
+function applyLock(){
+  const locked=!session;
+  document.body.classList.toggle('locked',locked);
+  let ov=document.getElementById('lockOverlay');
+  if(!ov){
+    ov=document.createElement('div');
+    ov.id='lockOverlay';
+    document.body.appendChild(ov);
+  }
+  if(locked){
+    const rb=$('.tab-btn[data-tab="reg"]');
+    if(rb&&!rb.classList.contains('active'))rb.click();
+    openAuth();
+  }
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let cloudBooted=false;
+async function bootCloud(){
+  let ok=await initCloud();
+  for(let i=0;i<3&&!ok;i++){ await sleep(2500); ok=await initCloud(); }
+  if(!ok)return;
+  let loaded=false;
+  for(let i=0;i<3&&!loaded;i++){
+    try{ await loadCloud(); loaded=true; }
+    catch(e){ if(i===2)cloudError('База недоступна ('+((e&&e.message)||e)+') — обновите страницу позже'); else await sleep(2500); }
+  }
+  if(!loaded)return;
+  cloudBooted=true;
+  if(session){
+    const su=users.find(u=>u.id===session);
+    if(su){ try{local.set('sf_self',su)}catch(e){} }
+    else{
+      session=null;local.set('sf_session',null);local.set('sf_self',null);
+      applyLock();
+    }
+  }
+  buildTicker();renderPossible();updateHeader();updateBadges();renderProfile();rerenderActive();
+}
+
 /* ---------- СТАРТ ---------- */
 (async function init(){
   if(!document.querySelector('meta[name="viewport"]')){
@@ -1183,20 +1234,14 @@ attachEmoji($('#wallText'),wActs,wActs.querySelector('.chip'));
     document.head.appendChild(m);
   }
   closeRepostDrawer();
-  const ok=await initCloud();
-  if(ok){
-    try{await loadCloud()}catch(e){cloudError('База недоступна — обновите страницу позже')}
-  }
   buildTicker();
-  renderPossible();
   updateHeader();
   updateBadges();
   setOnline(false);
+  applyLock();
   const SAVED_VIEWS=['feed','messages','friends','communities','photos','music','bookmarks','profile','settings'];
-  if(session){
-    const savedView=local.get('sf_view','feed');
-    showView(SAVED_VIEWS.includes(savedView)?savedView:'feed');
-  }
-  applyGate();
+  const savedView=local.get('sf_view','feed');
+  showView(SAVED_VIEWS.includes(savedView)?savedView:'feed');
+  bootCloud();
   setInterval(syncTick,4000);
 })();
