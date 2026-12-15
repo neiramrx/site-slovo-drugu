@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Слово другу</title>
+<link rel="stylesheet" href="style.css?v=11">
+</head>
+<body>
+
+<!-- ШАПКА -->
+<header class="topbar">
+  <a class="logo" href="#" data-nav="feed" title="На главную">
+    <span class="logo-text">Слово другу</span>
+  </a>
+
+  <div class="topbar-center">
+    <input id="globalSearch" class="top-search" type="text" placeholder="Поиск" autocomplete="off">
+    <div class="bell-wrap">
+      <button id="bellBtn" class="icon-btn" title="Уведомления">
+        <span class="ico">🔔</span><span class="badge" id="bellBadge">3</span>
+      </button>
+      <div class="notif-panel" id="notifPanel"></div>
+    </div>
+    <button id="themeBtn" class="icon-btn" title="Сменить тему"><span class="ico">🌙</span></button>
+  </div>
+
+  <div class="topbar-right">
+    <div class="avatar-shell header-shell" id="headerUser" title="Профиль">
+      <span class="avatar-ph head-ph" id="headerPh">?</span>
+    </div>
+    <div class="user-menu" id="userMenu">
+      <a href="#" data-act="myPage">Моя страница</a>
+      <a href="#" data-act="settings">Настройки</a>
+      <hr>
+      <a href="#" data-act="logout">Выйти</a>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- ЛЕВОЕ МЕНЮ -->
+  <nav class="sidebar">
+    <ul class="nav-list">
+      <li><a class="nav-item" href="#" data-nav="profile">👤 <span>Профиль</span></a></li>
+      <li><a class="nav-item active" href="#" data-nav="feed">📰 <span>Новости</span><span class="nav-badge" id="feedBadge"></span></a></li>
+      <li><a class="nav-item" href="#" data-nav="messages">✉️ <span>Сообщения</span><span class="nav-badge" id="msgBadge">2</span></a></li>
+      <li><a class="nav-item" href="#" data-nav="friends">👥 <span>Друзья</span><span class="nav-badge" id="frBadge">1</span></a></li>
+      <li><a class="nav-item" href="#" data-nav="communities">🏰 <span>Сообщества</span></a></li>
+      <li><a class="nav-item" href="#" data-nav="photos">🖼 <span>Фотографии</span></a></li>
+      <li><a class="nav-item" href="#" data-nav="music">🎵 <span>Музыка</span></a></li>
+      <li><a class="nav-item" href="#" data-nav="bookmarks">🔖 <span>Закладки</span><span class="nav-badge" id="bmBadge"></span></a></li>
+      <li><a class="nav-item" href="#" data-nav="settings">⚙️ <span>Настройки</span></a></li>
+    </ul>
+    <div class="side-note">Слово другу — место, где слова доходят до адресата.</div>
+  </nav>
+
+  <!-- ЦЕНТР -->
+  <main id="mainArea">
+
+    <!-- НОВОСТИ -->
+    <section id="view-feed" class="view active">
+      <div class="news-ticker" title="Бегущая строка новостей">
+        <div class="ticker-track" id="tickerTrack"></div>
+      </div>
+      <div class="feed-posts" id="feedPosts"></div>
+      <div class="composer card">
+        <div class="composer-row">
+          <span class="avatar-ph small" id="composerPh">?</span>
+          <textarea id="postText" rows="2" placeholder="Что у вас нового?"></textarea>
+        </div>
+        <div class="composer-actions">
+          <button class="chip" data-act="photo">📷 Фото</button>
+          <button class="chip" data-act="music">🎵 Музыка</button>
+          <button class="chip" data-act="poll">📊 Опрос</button>
+          <span class="spacer"></span>
+          <button id="publishBtn" class="btn-primary">Опубликовать</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- СООБЩЕНИЯ -->
+    <section id="view-messages" class="view">
+      <div class="messenger card">
+        <div class="dialog-list" id="dialogList"></div>
+        <div class="chat-pane">
+          <div class="chat-head" id="chatHead">Выберите диалог</div>
+          <div class="chat-msgs" id="chatMsgs"></div>
+          <div class="chat-input">
+            <input id="msgInput" type="text" placeholder="Написать сообщение...">
+            <button id="sendBtn" class="btn-primary">➤</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ДРУЗЬЯ -->
+    <section id="view-friends" class="view">
+      <h2 class="view-title">Друзья</h2>
+      <div id="friendRequests"></div>
+      <div id="friendGrid" class="grid-3"></div>
+    </section>
+
+    <!-- СООБЩЕСТВА -->
+    <section id="view-communities" class="view">
+      <div class="view-title-row">
+        <h2 class="view-title">Сообщества</h2>
+        <button id="createCommBtn" class="chip">➕ Создать сообщество</button>
+      </div>
+      <div class="card comm-form" id="commFormCard" hidden>
+        <label class="field"><span>Название сообщества</span><input id="commName" type="text" maxlength="60" placeholder="Например, «Фотопрогулки Твери»"></label>
+        <label class="field"><span>Описание</span><textarea id="commDesc" rows="2" maxlength="200" placeholder="О чём это сообщество"></textarea></label>
+        <div class="settings-row">
+          <button id="commSaveBtn" class="btn-primary">Создать</button>
+          <button id="commCancelBtn" class="btn-ghost">Отмена</button>
+        </div>
+      </div>
+      <div id="commGrid" class="grid-3"></div>
+    </section>
+
+    <!-- ФОТО -->
+    <section id="view-photos" class="view">
+      <h2 class="view-title">Фотографии</h2>
+      <div id="photoGrid" class="photo-grid"></div>
+    </section>
+
+    <!-- МУЗЫКА -->
+    <section id="view-music" class="view">
+      <h2 class="view-title">Музыка</h2>
+      <div id="trackList" class="card list"></div>
+    </section>
+
+    <!-- ЗАКЛАДКИ -->
+    <section id="view-bookmarks" class="view">
+      <h2 class="view-title">Закладки</h2>
+      <div id="bookmarkList" class="feed-posts"></div>
+    </section>
+
+    <!-- ПОИСК -->
+    <section id="view-search" class="view">
+      <h2 class="view-title" id="searchTitle">Результаты поиска</h2>
+      <div id="searchUsers" class="grid-3"></div>
+      <div id="searchPosts" class="feed-posts"></div>
+    </section>
+
+    <!-- ПРОФИЛЬ -->
+    <section id="view-profile" class="view">
+      <div class="card profile-card">
+        <div class="profile-cover"></div>
+        <div class="profile-top">
+          <div class="profile-avatar-wrap">
+            <div class="avatar-shell big" id="profileShell">
+              <span class="avatar-ph big-ph" id="profilePh">?</span>
+            </div>
+            <button id="avatarAddBtn" class="avatar-add" title="Загрузить фото">+</button>
+          </div>
+          <div class="profile-names">
+            <h2 id="profileName">Гость</h2>
+            <div class="status-line" id="profileStatus">оффлайн</div>
+            <div class="profile-stats">
+              <div><b id="statPosts">0</b><span>записи</span></div>
+              <div><b id="statPhotos">8</b><span>фото</span></div>
+              <div><b id="statFriends">0</b><span>друзья</span></div>
+            </div>
+          </div>
+          <button id="editProfileBtn" class="btn-ghost">Редактировать</button>
+        </div>
+        <div class="profile-info" id="profileInfo"></div>
+      </div>
+
+      <div class="card profile-edit" id="profileEdit" hidden>
+        <h4 class="sub-title" style="margin-top:0">Редактирование профиля</h4>
+        <div class="edit-grid">
+          <label class="field"><span>Имя</span><input id="pfFirst" type="text" maxlength="40"></label>
+          <label class="field"><span>Фамилия</span><input id="pfLast" type="text" maxlength="40"></label>
+          <label class="field"><span>Отчество</span><input id="pfPatr" type="text" maxlength="40" placeholder="Если хотите указать"></label>
+          <label class="field"><span>Дата рождения</span><input id="pfBirth" type="date"></label>
+          <label class="field"><span>Пол</span>
+            <select id="pfGender">
+              <option value="">Не указан</option>
+              <option>Мужской</option>
+              <option>Женский</option>
+            </select>
+          </label>
+          <label class="field"><span>Образование</span><input id="pfEdu" type="text" maxlength="80" placeholder="Учебное заведение, специальность"></label>
+        </div>
+        <label class="field"><span>Работа</span><input id="pfJob" type="text" maxlength="80" placeholder="Кем и где работаете"></label>
+        <label class="field"><span>Хобби</span><input id="pfHobby" type="text" maxlength="120" placeholder="Что любите делать в свободное время"></label>
+        <label class="field"><span>О себе</span><textarea id="pfBio" rows="3" maxlength="600" placeholder="Пара предложений о вас"></textarea></label>
+        <label class="field"><span>Интересы</span><textarea id="pfInts" rows="2" maxlength="400" placeholder="Что вам интересно"></textarea></label>
+        <label class="field"><span>Цели</span><textarea id="pfGoals" rows="2" maxlength="400" placeholder="К чему стремитесь"></textarea></label>
+        <div class="settings-row">
+          <button id="saveProfileBtn" class="btn-primary">Сохранить</button>
+          <button id="cancelEditBtn" class="btn-ghost">Отмена</button>
+        </div>
+      </div>
+
+      <div class="profile-media" id="mediaRow">
+        <button class="chip media-chip" data-media="photos">🖼 Фотографии</button>
+        <button class="chip media-chip" data-media="music">🎵 Музыка</button>
+        <button class="chip media-chip" data-media="videos">🎬 Видео</button>
+        <button class="chip media-chip" data-media="thoughts">💭 Мысли</button>
+      </div>
+      <div class="card media-popup" id="mediaPopup" hidden></div>
+
+      <div class="wall-head">
+        <h3 class="sub-title" style="margin:0">Стена</h3>
+        <button id="wallAddBtn" class="wall-add" title="Добавить запись">+</button>
+      </div>
+      <div class="card wall-composer" id="wallComposer" hidden>
+        <textarea id="wallText" rows="3" placeholder="Что хотите выложить на стене?"></textarea>
+        <div class="wall-attach" id="wallAttachInfo" hidden></div>
+        <div class="composer-actions">
+          <button type="button" class="chip" data-w="photo">📷 Фото</button>
+          <button type="button" class="chip" data-w="video">🎬 Видео</button>
+          <button type="button" class="chip" data-w="music">🎵 Музыка</button>
+          <span class="spacer"></span>
+          <button id="wallCancel" class="btn-ghost">Отмена</button>
+          <button id="wallPublish" class="btn-primary">Опубликовать</button>
+        </div>
+      </div>
+      <div id="profilePosts" class="feed-posts"></div>
+    </section>
+
+    <!-- НАСТРОЙКИ -->
+    <section id="view-settings" class="view">
+      <h2 class="view-title">Настройки</h2>
+      <div class="card">
+        <label class="field"><span>Имя</span><input id="setName" type="text"></label>
+        <label class="field"><span>Город</span><input id="setCity" type="text"></label>
+        <label class="field"><span>О себе</span><textarea id="setBio" rows="3"></textarea></label>
+        <div class="settings-row">
+          <button id="saveSettings" class="btn-primary">Сохранить</button>
+          <button id="settingsLogout" class="btn-ghost">Выйти</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ПРАВАЯ КОЛОНКА -->
+  <aside class="rightcol">
+    <div class="card">
+      <h4>Дни рождения</h4>
+      <div class="mini-row"><span class="dot" style="background:#f59e0b"></span> Анна Соколова — сегодня</div>
+      <div class="mini-row"><span class="dot" style="background:#22c55e"></span> Борис Крылов — завтра</div>
+    </div>
+    <div class="card">
+      <h4>Возможные друзья</h4>
+      <div id="possibleFriends"></div>
+    </div>
+  </aside>
+</div>
+
+<!-- МОДАЛКА ВХОДА / РЕГИСТРАЦИИ -->
+<div class="modal-overlay" id="authModal">
+  <div class="modal card">
+    <button class="modal-close" id="authClose">✕</button>
+    <div class="modal-tabs">
+      <button class="tab-btn active" data-tab="login">Вход</button>
+      <button class="tab-btn" data-tab="reg">Регистрация</button>
+    </div>
+    <form id="loginForm">
+      <label class="field"><span>Почта</span><input type="email" id="loginEmail" required></label>
+      <label class="field"><span>Пароль</span><input type="password" id="loginPass" required></label>
+      <button class="btn-primary w100" type="submit">Войти</button>
+    </form>
+    <form id="regForm" hidden>
+      <label class="field"><span>Имя и фамилия</span><input type="text" id="regName" required></label>
+      <label class="field"><span>Почта</span><input type="email" id="regEmail" required></label>
+      <label class="field"><span>Пароль</span><input type="password" id="regPass" required minlength="4"></label>
+      <button class="btn-primary w100" type="submit">Создать страницу</button>
+    </form>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <button class="lightbox-close" id="lightboxClose" title="Закрыть">✕</button>
+  <button class="lb-nav lb-prev" id="lbPrev" title="Предыдущее" hidden>‹</button>
+  <div class="lb-frame" id="lbFrame"><img id="lightboxImg" alt=""></div>
+  <div class="lb-counter" id="lbCounter"></div>
+  <button class="lb-nav lb-next" id="lbNext" title="Следующее" hidden>›</button>
+</div>
+<input type="file" id="mediaFileInput" hidden>
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal card">
+    <div class="confirm-text" id="confirmText"></div>
+    <div class="settings-row">
+      <button id="confirmYes" class="btn-primary">Удалить</button>
+      <button id="confirmNo" class="btn-ghost">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- ВЫБОР ПОЛУЧАТЕЛЯ РЕПОСТА -->
+<div class="modal-overlay" id="repostModal">
+  <div class="modal card repost-card">
+    <button class="modal-close" id="repostClose">✕</button>
+    <h4 class="sub-title" style="margin-top:0; text-align:center">Куда хотите отправить?</h4>
+    <button class="repost-opt" id="rpToMsg">
+      <span class="opt-ico">✉️</span>
+      <span><b>В личные сообщения</b></span>
+    </button>
+    <button class="repost-opt" id="rpToComm">
+      <span class="opt-ico">🏰</span>
+      <span><b>В сообщество</b></span>
+    </button>
+  </div>
+</div>
+
+<!-- ШТОРКА-СПИСОК ПОЛУЧАТЕЛЕЙ -->
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<div class="drawer" id="repostDrawer" style="visibility:hidden">
+  <div class="drawer-head">
+    <span class="drawer-title" id="drawerTitle">Выбрать получателя</span>
+    <button class="btn-ghost drawer-close" id="drawerClose">✕</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="script.js?v=11"></script>
+</body>
+</html>
