@@ -737,9 +737,26 @@ $('#settingsLogout').addEventListener('click',logout);
 
 /* ---------- АВТОРИЗАЦИЯ (через общую базу) ---------- */
 function openAuth(){$('#authModal').classList.add('open')}
-function closeAuth(){$('#authModal').classList.remove('open')}
+function closeAuth(){
+  if(!session&&document.body.classList.contains('gate'))return; /* без входа окно закрыть нельзя */
+  $('#authModal').classList.remove('open');
+}
 $('#authClose').addEventListener('click',closeAuth);
 $('#authModal').addEventListener('click',e=>{if(e.target===$('#authModal'))closeAuth()});
+
+/* ---------- ЗАПРЕТ ДОСТУПА: сайт скрыт, пока нет входа ---------- */
+function applyGate(){
+  const locked=!session;
+  document.body.classList.toggle('gate',locked);
+  const x=$('#authClose');
+  if(x)x.style.display=locked?'none':'';
+  if(locked){
+    openAuth();
+    const regBtn=$$('.tab-btn').find(b=>b.dataset.tab==='reg');
+    if(regBtn)regBtn.click();
+  }
+}
+
 $$('.tab-btn').forEach(b=>b.addEventListener('click',()=>{
   $$('.tab-btn').forEach(x=>x.classList.toggle('active',x===b));
   $('#loginForm').hidden=b.dataset.tab!=='login';
@@ -752,12 +769,13 @@ $('#loginForm').addEventListener('submit',async e=>{
   if(!u){toast('Неверная почта или пароль');return}
   session=u.id;local.set('sf_session',session);
   await loadMy();await loadChats();
-  closeAuth();updateHeader();updateBadges();
+  applyGate();closeAuth();updateHeader();updateBadges();
   toast('С возвращением, '+u.name.split(' ')[0]+'!');showView('feed');
 });
 $('#regForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const name=$('#regName').value.trim(),email=$('#regEmail').value.trim().toLowerCase(),pass=$('#regPass').value;
+  if(!name){toast('Укажите имя и фамилию');return}
   if(users.find(x=>(x.email||'').toLowerCase()===email)){toast('Эта почта уже зарегистрирована');return}
   const u={id:Date.now(),name,email,pass,color:PALETTE[users.length%PALETTE.length],city:'',bio:'',media:{photos:[],videos:[],audio:[],thoughts:[]}};
   users.push(u);
@@ -766,7 +784,7 @@ $('#regForm').addEventListener('submit',async e=>{
   await kvSet('user:'+session,{friends:[],requests:[],sent:[],joined:[],liked:[],bookmarked:[],reposted:[],notifSeen:false,readMap:{},chatKeys:[]});
   friends=[];requests=[];sent=[];joined=[];liked=[];bookmarked=[];reposted=[];readMap={};chatKeys=[];notifSeen=false;
   await loadChats();
-  closeAuth();updateHeader();updateBadges();
+  applyGate();closeAuth();updateHeader();updateBadges();
   toast('Добро пожаловать, '+name.split(' ')[0]+'!');showView('profile');
 });
 function logout(){
@@ -774,10 +792,11 @@ function logout(){
   friends=[];requests=[];sent=[];joined=[];liked=[];bookmarked=[];reposted=[];readMap={};chatKeys=[];
   chats=[];notifSeen=false;
   updateHeader();updateBadges();toast('Вы вышли из аккаунта');showView('feed');
+  applyGate();
 }
 
 /* ---------- МЕНЮ ПОЛЬЗОВАТЕЛЯ ---------- */
-$('#headerUser').addEventListener('click',e=>{e.stopPropagation();$('#userMenu').classList.toggle('open')});
+$('#headerUser').addEventListener('click',e=>{e.stopPropagation();if(session)$('#userMenu').classList.toggle('open')});
 document.addEventListener('click',e=>{const m=$('#userMenu');if(m.classList.contains('open')&&!m.contains(e.target))m.classList.remove('open')});
 $$('#userMenu a').forEach(a=>a.addEventListener('click',e=>{
   e.preventDefault();
@@ -809,6 +828,7 @@ function closeNotif(){
 }
 $('#bellBtn').addEventListener('click',e=>{
   e.stopPropagation();
+  if(!session){openAuth();return}
   if(notifOpen){closeNotif();return}
   notifOpen=true;renderNotifPanel();
   $('#notifPanel').classList.add('open');updateBellBadge();
@@ -1173,7 +1193,10 @@ attachEmoji($('#wallText'),wActs,wActs.querySelector('.chip'));
   updateBadges();
   setOnline(false);
   const SAVED_VIEWS=['feed','messages','friends','communities','photos','music','bookmarks','profile','settings'];
-  const savedView=local.get('sf_view','feed');
-  showView(SAVED_VIEWS.includes(savedView)?savedView:'feed');
+  if(session){
+    const savedView=local.get('sf_view','feed');
+    showView(SAVED_VIEWS.includes(savedView)?savedView:'feed');
+  }
+  applyGate();
   setInterval(syncTick,4000);
 })();
