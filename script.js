@@ -4,10 +4,10 @@ const $$=s=>[...document.querySelectorAll(s)];
 
 /* ===== ВСТАВЬТЕ СВОИ ДАННЫЕ (Project Settings → API) ===== */
 const SB_URL='https://omjkhmjxafvrxovmwtou.supabase.co';
-const SB_KEY=''; sb_publishable_7wvPTOoD5s5rSVEeUfC3oQ_KqLNkZeO
+const SB_KEY='sb_publishable_7wvPTOoD5s5rSVEeUfC3oQ_KqLNkZeO';
 
 const PALETTE=['#8b5cf6','#3b82f6','#22c55e','#f59e0b','#ec4899','#06b6d4'];
-let sb=null;
+let sb=null, cloudOK=false;
 let users=[],posts=[],comms=[],chats=[],session=null;
 let liked=[],bookmarked=[],reposted=[],friends=[],requests=[],sent=[],joined=[],notifSeen=false,readMap={},chatKeys=[];
 const me=()=>users.find(u=>u.id===session)||null;
