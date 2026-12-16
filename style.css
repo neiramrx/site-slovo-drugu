@@ -673,3 +673,12 @@ body.locked #authClose{display:none}
 .comment-tools button:hover{opacity:1;background:var(--panel2)}
 .comment-edit-area{flex:1;min-width:0}
 .comment-edit-area .post-edit-ta{margin-bottom:6px}
+
+/* === ИСПРАВЛЕНИЕ: атрибут hidden перебивался display у кнопок — в чужом профиле кнопки теперь исчезают по-настоящему === */
+.profile-media[hidden],.avatar-add[hidden],.wall-add[hidden]{display:none!important}
+
+/* === ОБЩАЯ МУЗЫКА: шапка раздела и кнопка «добавить себе» === */
+.music-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.track-add{border:1px solid var(--border);border-radius:20px;padding:6px 12px;font-size:13px;color:var(--muted);white-space:nowrap;transition:color .2s,border-color .2s}
+.track-add:hover{color:var(--text);border-color:var(--accent)}
+.track-add.in-list{color:var(--accent);border-color:var(--accent);opacity:.8;cursor:default}

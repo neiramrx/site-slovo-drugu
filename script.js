@@ -61,7 +61,8 @@ async function kvGet(key){const {data,error}=await sb.from('kv').select('value')
 async function kvSet(key,value){const {error}=await sb.from('kv').upsert({key,value,updated_at:new Date().toISOString()});if(error)throw error}
 async function kvMutate(key,fn){const cur=(await kvGet(key))||{};const nv=fn(cur);await kvSet(key,nv);return nv}
 let pushQueue=Promise.resolve();
-function pushSite(){const v={users,posts,comms};pushQueue=pushQueue.then(()=>kvSet('site',v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились'))}
+let lastLocalSave=0;
+function pushSite(){lastLocalSave=Date.now();const v={users,posts,comms};pushQueue=pushQueue.then(()=>kvSet('site',v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились'))}
 function pushMy(){if(!session)return;const _u=users.find(x=>x.id===session);if(_u){try{local.set('sf_self',_u)}catch(e){}}
 const v={friends,requests,sent,joined,liked,bookmarked,reposted,notifSeen,readMap,chatKeys,bmUnread};pushQueue=pushQueue.then(()=>kvSet('user:'+session,v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились'))}
 function saveAll(){pushSite();pushMy()}
@@ -203,7 +204,7 @@ async function syncTick(){
   if(!sb)return;
   try{
     const site=await kvGet('site');
-    if(site){ users=site.users; posts=site.posts||[]; comms=site.comms||[]; users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}}); }
+    if(site&&Date.now()-lastLocalSave>4000){ users=site.users; posts=site.posts||[]; comms=site.comms||[]; users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}}); }
     if(session){
       const my=await kvGet('user:'+session);
       if(my){ friends=my.friends||[];requests=my.requests||[];sent=my.sent||[];joined=my.joined||[];
@@ -682,7 +683,7 @@ function renderPhotos(){
         askConfirm('Удалить эту фотографию из раздела?','Удалить',async()=>{
           const u2=me();if(!u2)return;
           u2.media.photos=u2.media.photos.filter(x=>x.id!==f.id);
-          delStorage(f.src);
+          try{delStorage(f.src)}catch(e){}
           saveAll();renderPhotos();
           if($('#view-profile').classList.contains('active'))renderProfile();
           if(mediaCat==='photos')renderMedia();
@@ -705,21 +706,45 @@ function renderPhotos(){
 let playingIdx=-1,playAudio=null;
 function renderMusic(){
   const c=$('#trackList');c.innerHTML='';
+  const head=document.createElement('div');head.className='music-head';
+  head.innerHTML='<h3 class="sub-title" style="margin:0">Общая музыка</h3><span class="spacer"></span><button class="btn-primary" id="musicUploadBtn" style="padding:8px 14px">⬆ Загрузить трек</button>';
+  c.appendChild(head);
+  head.querySelector('#musicUploadBtn').addEventListener('click',()=>{
+    if(!session){openAuth();toast('Войдите, чтобы загрузить трек');return}
+    mediaFilePick('music-global');
+  });
+  const my=me();
   const tracks=[];
-  users.forEach(u=>((u.media&&u.media.audio)||[]).forEach(f=>{if(f.src)tracks.push({t:f.name||'Трек',a:u.name,url:f.src})}));
+  users.forEach(u=>((u.media&&u.media.audio)||[]).forEach(f=>{if(f.src&&f.g)tracks.push({t:f.name||'Трек',a:u.name,url:f.src,owner:u.id})}));
   if(!tracks.length){
-    c.innerHTML='<div class="card empty">Пока никто не загрузил музыку. Откройте профиль, нажмите «🎵 Музыка» и добавьте свой трек — он появится здесь у всех участников.</div>';
-    return;
+    const e=document.createElement('div');e.className='card empty';
+    e.textContent='В общем списке пока нет треков. Нажмите «Загрузить трек» — он появится у всех, и каждый сможет добавить его себе в профиль.';
+    c.appendChild(e);return;
   }
   tracks.forEach((tr,i)=>{
     const row=document.createElement('div');row.className='track'+(playingIdx===i?' playing':'');
+    const inMine=my&&my.media.audio.some(x=>x.src===tr.url);
+    const addHtml=(session&&tr.owner!==session)
+      ? '<button class="track-add'+(inMine?' in-list':'')+'"'+(inMine?' title="Уже в вашем плейлисте"':' title="Добавить в свой плейлист"')+'>'+(inMine?'✓ В плейлисте':'+ Добавить')+'</button>'
+      : '';
     row.innerHTML='<button class="play-btn">'+(playingIdx===i?'⏸':'▶')+'</button>'+
-      '<div style="flex:1;min-width:0"><div class="track-title">'+escapeHTML(tr.t)+'</div><div class="track-artist">'+escapeHTML(tr.a)+'</div></div>';
+      '<div style="flex:1;min-width:0"><div class="track-title">'+escapeHTML(tr.t)+'</div><div class="track-artist">'+escapeHTML(tr.a)+'</div></div>'+addHtml;
     row.querySelector('.play-btn').addEventListener('click',()=>{
       if(playingIdx===i){if(playAudio)playAudio.pause();playingIdx=-1;renderMusic();return}
       if(!playAudio)playAudio=new Audio();
       playAudio.src=tr.url;playAudio.play().catch(()=>{});
       playingIdx=i;renderMusic();toast('Играет: '+tr.t);
+    });
+    const addBtn=row.querySelector('.track-add');
+    if(addBtn)addBtn.addEventListener('click',()=>{
+      if(!session){openAuth();return}
+      const m=me();if(!m)return;
+      if(m.media.audio.some(x=>x.src===tr.url)){toast('Этот трек уже в вашем плейлисте');return}
+      m.media.audio.push({id:'a'+uid(),name:tr.t,src:tr.url});
+      saveAll();
+      if(mediaCat==='music')renderMedia();
+      renderMusic();
+      toast('Трек добавлен в ваш плейлист');
     });
     c.appendChild(row);
   });
@@ -810,7 +835,7 @@ $('#avatarAddBtn').addEventListener('click',()=>{
   if(!session){openAuth();toast('Войдите, чтобы загрузить фото');return}
   mediaFilePick('photo');
 });
-const ACCEPT_MAP={'photo':'image/*','photos':'image/*','gallery-photo':'image/*','music':'audio/*','videos':'video/*','wall-photo':'image/*','wall-video':'video/*','wall-music':'audio/*'};
+const ACCEPT_MAP={'photo':'image/*','photos':'image/*','gallery-photo':'image/*','music':'audio/*','music-global':'audio/*','videos':'video/*','wall-photo':'image/*','wall-video':'video/*','wall-music':'audio/*'};
 function mediaFilePick(kind){
   const inp=$('#mediaFileInput');
   inp.accept=ACCEPT_MAP[kind]||'image/*';
@@ -849,13 +874,18 @@ $('#mediaFileInput').addEventListener('change',async e=>{
     toast('Загружаю файл...');
     const url=await uploadSafe(f,extOf(f));if(!url)return;
     wallAttach={type:kind==='wall-video'?'video':'music',src:url,name:f.name};showWallAttach();
-  } else if(kind==='music'||kind==='videos'){
-    if(!mediaCat)return;
+  } else if(kind==='music'||kind==='music-global'||kind==='videos'){
+    if(kind!=='music-global'&&!mediaCat)return;
     toast('Загружаю файл...');
     const url=await uploadSafe(f,extOf(f));if(!url)return;
     const u=me();
-    u.media[kind].push({id:(kind==='music'?'a':'v')+uid(),name:f.name,src:url});
-    saveAll();renderMedia();toast(kind==='music'?'Аудиозапись добавлена — теперь она и в разделе «Музыка»':'Видео добавлено');
+    const key=kind==='videos'?'videos':'audio';
+    const item={id:(key==='audio'?'a':'v')+uid(),name:f.name,src:url};
+    if(kind==='music-global')item.g=1;
+    u.media[key].push(item);
+    saveAll();renderMusic();
+    if(mediaCat)renderMedia();
+    toast(kind==='music-global'?'Трек добавлен в общий список — его увидят все':'Аудиозапись добавлена в ваш плейлист');
   }
 });
 
@@ -1025,12 +1055,12 @@ function renderMedia(){
     if(idx>=0)openGallery(u.media.photos.map(f=>f.src),idx);
   }));
   const add=p.querySelector('.media-add');if(add)add.addEventListener('click',()=>mediaFilePick(mediaCat));
-  p.querySelectorAll('.media-del').forEach(el=>el.addEventListener('click',()=>{
+  p.querySelectorAll('[data-del]').forEach(el=>el.addEventListener('click',()=>{
     const cat=el.dataset.cat,id=el.dataset.del,u2=me();if(!u2)return;
     if(cat==='thoughts')u2.media.thoughts.splice(+id,1);
     else{
       const f=u2.media[cat].find(x=>x.id===id);
-      if(f&&f.src)delStorage(f.src);
+      if(f&&f.src){try{delStorage(f.src)}catch(e){}}
       u2.media[cat]=u2.media[cat].filter(x=>x.id!==id);
     }
     saveAll();renderMedia();if(cat==='photos')renderPhotos();
