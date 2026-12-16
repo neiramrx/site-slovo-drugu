@@ -703,3 +703,18 @@ body.locked #authClose{display:none}
 .track-add{border:1px solid var(--border);border-radius:20px;padding:6px 12px;font-size:13px;color:var(--muted);white-space:nowrap;transition:color .2s,border-color .2s}
 .track-add:hover{color:var(--text);border-color:var(--accent)}
 .track-add.in-list{color:var(--accent);border-color:var(--accent);opacity:.8;cursor:default}
+
+/* ============ ОКНО ЗАГРУЗКИ МУЗЫКИ ============ */
+@keyframes musicModalIn{from{opacity:0;transform:translateY(16px) scale(.95)}to{opacity:1;transform:none}}
+#musicUploadModal .modal{width:min(400px,92vw);animation:musicModalIn .28s cubic-bezier(.2,.8,.3,1.1)}
+.modal-title{font-size:17px;font-weight:700;margin-bottom:14px}
+.music-drop{border:1.5px dashed var(--border);border-radius:12px;padding:22px 16px;text-align:center;cursor:pointer;background:var(--panel2);transition:border-color .2s,background .2s}
+.music-drop:hover{border-color:var(--accent2);background:rgba(139,92,246,.08)}
+.music-drop.has-file{border-style:solid;border-color:var(--accent3)}
+.music-drop-ico{font-size:30px;margin-bottom:8px}
+.music-drop-text{font-size:14px;font-weight:600;overflow-wrap:break-word}
+.music-drop-hint{font-size:12px;color:var(--muted);margin-top:6px}
+.music-name-input{width:100%;margin-top:12px}
+.music-name-input:disabled{opacity:.55}
+.modal-actions{display:flex;gap:8px;margin-top:16px;justify-content:flex-end}
+.modal-actions .btn-primary:disabled{opacity:.55;cursor:not-allowed}

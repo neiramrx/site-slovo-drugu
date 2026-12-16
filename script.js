@@ -958,6 +958,84 @@ $('#saveProfileBtn').addEventListener('click',()=>{
 });
 $('#profileShell').addEventListener('click',()=>{const u=viewUserId?userById(viewUserId):me();if(u&&u.photo)openLightbox(u.photo)});
 
+/* ---------- ИМЯ ТРЕКА БЕЗ РАСШИРЕНИЯ ---------- */
+const stripExt=n=>{const s=String(n||'');const c=s.replace(/\.[a-z0-9]+$/i,'').trim();return c||s||'Трек'};
+function cleanAudioNames(){users.forEach(u=>{if(u.media&&u.media.audio)u.media.audio.forEach(a=>{if(a.name)a.name=stripExt(a.name)})})}
+
+/* ---------- ОКНО ЗАГРУЗКИ МУЗЫКИ ---------- */
+(function(){
+  const m=document.createElement('div');
+  m.id='musicUploadModal';m.className='modal-overlay';
+  m.innerHTML='<div class="modal">'+
+    '<button class="modal-close" id="musicUploadClose">✕</button>'+
+    '<h3 class="modal-title">🎵 Загрузить музыку</h3>'+
+    '<div class="music-drop" id="musicDrop">'+
+      '<input type="file" id="musicModalFile" accept="audio/*" hidden>'+
+      '<div class="music-drop-ico">🎵</div>'+
+      '<div class="music-drop-text" id="musicDropText">Нажмите, чтобы выбрать трек</div>'+
+      '<div class="music-drop-hint">mp3, wav, ogg и другие аудиоформаты — до 48 МБ</div>'+
+    '</div>'+
+    '<input type="text" id="musicNameInput" class="music-name-input" maxlength="80" placeholder="Название трека" disabled>'+
+    '<div class="modal-actions">'+
+      '<button class="btn-ghost" id="musicCancelBtn">Отмена</button>'+
+      '<button class="btn-primary" id="musicDoneBtn" disabled>Готово</button>'+
+    '</div>'+
+  '</div>';
+  document.body.appendChild(m);
+})();
+let musicUpload={kind:null,file:null,busy:false};
+function openMusicUpload(kind){
+  if(!session){openAuth();toast('Войдите, чтобы загрузить трек');return}
+  musicUpload={kind,file:null,busy:false};
+  $('#musicModalFile').value='';
+  $('#musicNameInput').value='';$('#musicNameInput').disabled=true;
+  $('#musicDropText').textContent='Нажмите, чтобы выбрать трек';
+  $('#musicDrop').classList.remove('has-file');
+  $('#musicDoneBtn').disabled=true;$('#musicDoneBtn').textContent='Готово';
+  $('#musicUploadModal').classList.add('open');
+}
+function closeMusicUpload(){$('#musicUploadModal').classList.remove('open')}
+$('#musicDrop').addEventListener('click',()=>$('#musicModalFile').click());
+$('#musicUploadClose').addEventListener('click',closeMusicUpload);
+$('#musicCancelBtn').addEventListener('click',closeMusicUpload);
+$('#musicUploadModal').addEventListener('click',e=>{if(e.target===$('#musicUploadModal'))closeMusicUpload()});
+$('#musicModalFile').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(f.size>48*1024*1024){toast('Файл больше 48 МБ — выберите поменьше');e.target.value='';return}
+  if(!/audio\//.test(f.type||'')&&!/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name)){toast('Выберите аудиофайл');e.target.value='';return}
+  musicUpload.file=f;
+  $('#musicDropText').textContent=f.name;
+  $('#musicDrop').classList.add('has-file');
+  const inp=$('#musicNameInput');
+  inp.disabled=false;inp.value=stripExt(f.name);
+  $('#musicDoneBtn').disabled=false;
+  inp.focus();inp.select();
+});
+$('#musicDoneBtn').addEventListener('click',async()=>{
+  if(!musicUpload.file||musicUpload.busy)return;
+  const kind=musicUpload.kind,file=musicUpload.file;
+  const name=capFirst($('#musicNameInput').value.trim())||stripExt(file.name);
+  musicUpload.busy=true;$('#musicDoneBtn').disabled=true;$('#musicDoneBtn').textContent='Загружаю...';
+  toast('Загружаю трек...');
+  const url=await uploadSafe(file,extOf(file));
+  $('#musicDoneBtn').textContent='Готово';musicUpload.busy=false;
+  if(!url){$('#musicDoneBtn').disabled=false;return}
+  const u=me();if(!u){closeMusicUpload();return}
+  if(kind==='wall-music'){
+    wallAttach={type:'music',src:url,name:name};showWallAttach();
+    closeMusicUpload();
+  }else{
+    const item={id:'a'+uid(),name:name,src:url};
+    if(kind==='music-global')item.g=1;
+    u.media.audio.push(item);
+    saveAll();renderMusic();
+    if(mediaCat==='music')renderMedia();
+    if($('#view-profile').classList.contains('active'))renderProfile();
+    toast(kind==='music-global'?'Трек добавлен в общий список — его увидят все':'Трек добавлен в ваш плейлист');
+    closeMusicUpload();
+  }
+});
+
 /* ---------- ЗАГРУЗКА ФАЙЛОВ В ОБЛАКО ---------- */
 $('#avatarAddBtn').addEventListener('click',()=>{
   if(!session){openAuth();toast('Войдите, чтобы загрузить фото');return}
