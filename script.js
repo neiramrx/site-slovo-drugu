@@ -197,6 +197,7 @@ async function loadCloud(){
   users=site.users; posts=site.posts||[]; comms=site.comms||[];
   gMusic=site.gmusic||[];
   users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}});
+  cleanAudioNames();
   if(migrateGTracks())await kvSet('site',{users,posts,comms,gmusic:gMusic});
   session=local.get('sf_session',null);
   if(session && !users.find(u=>u.id===session)) session=null;
@@ -250,6 +251,7 @@ function userBusy(){
   if($('#lightbox').classList.contains('open'))return true;
   if($('#notifPanel').classList.contains('open'))return true;
   if($('#profileEdit')&&!$('#profileEdit').hidden)return true;
+  if($('#musicUploadModal')&&$('#musicUploadModal').classList.contains('open'))return true;
   const ae=document.activeElement;
   if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'))return true;
   return false;
@@ -279,7 +281,7 @@ async function syncTick(){
   if(!sb)return;
   try{
     const site=await kvGet('site');
-    if(site&&Date.now()-lastLocalSave>4000){ users=site.users; posts=site.posts||[]; comms=site.comms||[]; gMusic=site.gmusic||gMusic; users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}}); if(migrateGTracks())pushSite(); }
+    if(site&&Date.now()-lastLocalSave>4000){ users=site.users; posts=site.posts||[]; comms=site.comms||[]; gMusic=site.gmusic||gMusic; users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}}); cleanAudioNames(); if(migrateGTracks())pushSite(); }
     if(session){
       const my=await kvGet('user:'+session);
       if(my){ friends=my.friends||[];requests=my.requests||[];sent=my.sent||[];joined=my.joined||[];
@@ -835,16 +837,13 @@ function bindPlayer(row,src,title){
 function renderMusic(){
   const c=$('#trackList');c.innerHTML='';
   const head=document.createElement('div');head.className='music-head';
-  head.innerHTML='<h3 class="sub-title" style="margin:0">Общая музыка</h3><span class="spacer"></span><button class="btn-primary" id="musicUploadBtn" style="padding:8px 14px">⬆ Загрузить трек</button>';
+  head.innerHTML='<h3 class="sub-title" style="margin:0">Общая музыка</h3><span class="spacer"></span><button class="btn-primary" id="musicUploadBtn" style="padding:8px 14px">🎵 Загрузить музыку</button>';
   c.appendChild(head);
-  head.querySelector('#musicUploadBtn').addEventListener('click',()=>{
-    if(!session){openAuth();toast('Войдите, чтобы загрузить трек');return}
-    mediaFilePick('music-global');
-  });
+  head.querySelector('#musicUploadBtn').addEventListener('click',()=>openMusicUpload('music-global'));
   const my=me();
   if(!gMusic.length){
     const e=document.createElement('div');e.className='card empty';
-    e.textContent='В общем списке пока нет треков. Нажмите «Загрузить трек» — он появится у всех, и каждый сможет добавить его себе в плейлист.';
+    e.textContent='В общем списке пока нет треков. Нажмите «Загрузить музыку» — трек появится у всех, и каждый сможет добавить его себе в плейлист.';
     c.appendChild(e);return;
   }
   gMusic.forEach(tr=>{
@@ -1242,7 +1241,7 @@ function renderMedia(){
   } else if(mediaCat==='music'){
     body='<button class="btn-primary media-add" data-add="1">Добавить аудио</button><div class="list">'+
       (u.media.audio.length
-        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(f.name)+'</div><div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button></div>').join('')
+        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(stripExt(f.name||'Трек'))+'</div><div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button></div>').join('')
         : '<div class="empty">Пока нет аудиозаписей — добавьте первую кнопкой выше</div>')+
       '</div>';
   } else if(mediaCat==='videos'){
@@ -1266,7 +1265,7 @@ function renderMedia(){
     const idx=u.media.photos.findIndex(x=>x.id===pid);
     if(idx>=0)openGallery(u.media.photos.map(f=>f.src),idx);
   }));
-  const add=p.querySelector('.media-add');if(add)add.addEventListener('click',()=>mediaFilePick(mediaCat));
+  const add=p.querySelector('.media-add');if(add)add.addEventListener('click',()=>{ if(mediaCat==='music')openMusicUpload('music'); else mediaFilePick(mediaCat); });
   p.querySelectorAll('[data-del]').forEach(el=>el.addEventListener('click',()=>{
     const cat=el.dataset.cat,id=el.dataset.del;
     askConfirm('Вы действительно хотите удалить?','Да',()=>purgeMedia(cat,id));
@@ -1317,7 +1316,7 @@ $('#wallAddBtn').addEventListener('click',()=>{
 $('#wallCancel').addEventListener('click',closeWall);
 $$('#wallComposer .chip').forEach(b=>b.addEventListener('click',()=>{
   if(!session){openAuth();toast('Войдите, чтобы прикреплять файлы');return}
-  mediaFilePick('wall-'+b.dataset.w);
+  if(b.dataset.w==='music')openMusicUpload('wall-music');else mediaFilePick('wall-'+b.dataset.w);
 }));
 $('#wallPublish').addEventListener('click',()=>{
   const u=me();
