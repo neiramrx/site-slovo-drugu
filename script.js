@@ -57,8 +57,34 @@ async function initCloud(){
   cloudError('Не удалось загрузить модуль базы — проверьте интернет и обновите страницу');
   return false;
 }
-async function kvGet(key){const {data,error}=await sb.from('kv').select('value').eq('key',key).maybeSingle();if(error)throw error;return data?data.value:null}
-async function kvSet(key,value){const {error}=await sb.from('kv').upsert({key,value,updated_at:new Date().toISOString()});if(error)throw error}
+/* ---------- ОЧЕРЕДЬ ЗАПРОСОВ К БАЗЕ + ПОВТОР ПРИ ПЕРЕГРУЗКЕ ----------
+   Supabase на бесплатном тарифе ограничивает число одновременных соединений.
+   Все запросы выстраиваются в одну очередь (не больше 1 одновременно),
+   а при ошибке "Too many connections" операция повторяется с паузой. */
+let dbQueue=Promise.resolve();
+function dbChain(job){ dbQueue=dbQueue.then(job,job); return dbQueue; }
+function isConnErr(m){return /Too many connections|too many clients/i.test(String(m))}
+async function withRetry(op){
+  let err=null;
+  for(let i=0;i<4;i++){
+    try{ return await op(); }
+    catch(e){
+      err=e;
+      if(isConnErr((e&&e.message)||e)){ await sleep(3000*(i+1)); continue; }
+      throw e;
+    }
+  }
+  throw err;
+}
+async function kvGet(key){return dbChain(()=>withRetry(async()=>{
+  const {data,error}=await sb.from('kv').select('value').eq('key',key).maybeSingle();
+  if(error)throw error;
+  return data?data.value:null;
+}))}
+async function kvSet(key,value){return dbChain(()=>withRetry(async()=>{
+  const {error}=await sb.from('kv').upsert({key,value,updated_at:new Date().toISOString()});
+  if(error)throw error;
+}))}
 async function kvMutate(key,fn){const cur=(await kvGet(key))||{};const nv=fn(cur);await kvSet(key,nv);return nv}
 let pushQueue=Promise.resolve();
 let lastLocalSave=0;
@@ -72,17 +98,30 @@ async function chatMutate(key,fn){return await kvMutate('chat:'+key,fn)}
 
 async function uploadSafe(file,ext){
   try{
-    const path='m/'+Date.now()+'_'+Math.random().toString(36).slice(2,8)+ext;
-    const up=sb.storage.from('media').upload(path,file,{cacheControl:'31536000'});
-    const guard=new Promise((_,rej)=>setTimeout(()=>rej(new Error('загрузка не отвечает дольше 60 секунд')),60000));
-    const {error}=await Promise.race([up,guard]);
-    if(error)throw error;
-    const {data}=sb.storage.from('media').getPublicUrl(path);
-    return data.publicUrl;
+    await dbQueue.catch(()=>{}); /* сначала база разбирается с текущими операциями */
+    let lastMsg='';
+    for(let attempt=0;attempt<3;attempt++){
+      try{
+        const path='m/'+Date.now()+'_'+Math.random().toString(36).slice(2,8)+ext;
+        const up=sb.storage.from('media').upload(path,file,{cacheControl:'31536000'});
+        const guard=new Promise((_,rej)=>setTimeout(()=>rej(new Error('загрузка не отвечает дольше 60 секунд')),60000));
+        const {error}=await Promise.race([up,guard]);
+        guard.catch(()=>{});
+        if(error)throw error;
+        const {data}=sb.storage.from('media').getPublicUrl(path);
+        return data.publicUrl;
+      }catch(e){
+        lastMsg=(e&&e.message)?e.message:String(e);
+        if(/Too many connections|too many clients/i.test(lastMsg)&&attempt<2){ await sleep(4000*(attempt+1)); continue; }
+        throw e;
+      }
+    }
+    throw new Error(lastMsg||'ошибка загрузки');
   }catch(e){
     const m=(e&&e.message)?e.message:'ошибка связи';
     let human=m;
-    if(/Bucket not found/i.test(m))human='хранилище media не создано в Supabase — выполните SQL из инструкции (создание бакета)';
+    if(/Too many connections/i.test(m))human='база сейчас перегружена запросами — подождите полминуты и попробуйте ещё раз';
+    else if(/Bucket not found/i.test(m))human='хранилище media не создано в Supabase — выполните SQL из инструкции (создание бакета)';
     else if(/security policy|permission denied|42501/i.test(m))human='база запрещает запись — нужно выполнить SQL с политикой media_public';
     else if(/Invalid API key|JWT|401/i.test(m))human='ключ проекта не подходит — скопируйте заново из Settings → API Keys';
     else if(/Failed to fetch|NetworkError|network/i.test(m))human='нет связи с базой — проверьте интернет';
@@ -197,7 +236,6 @@ async function loadCloud(){
   users=site.users; posts=site.posts||[]; comms=site.comms||[];
   gMusic=site.gmusic||[];
   users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}});
-  cleanAudioNames();
   if(migrateGTracks())await kvSet('site',{users,posts,comms,gmusic:gMusic});
   session=local.get('sf_session',null);
   if(session && !users.find(u=>u.id===session)) session=null;
@@ -251,7 +289,6 @@ function userBusy(){
   if($('#lightbox').classList.contains('open'))return true;
   if($('#notifPanel').classList.contains('open'))return true;
   if($('#profileEdit')&&!$('#profileEdit').hidden)return true;
-  if($('#musicUploadModal')&&$('#musicUploadModal').classList.contains('open'))return true;
   const ae=document.activeElement;
   if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'))return true;
   return false;
@@ -277,11 +314,13 @@ function rerenderActive(){
   else if(name==='profile')renderProfile();
   else if(name==='search'){ /* поиск не трогаем */ }
 }
+let syncRunning=false;
 async function syncTick(){
-  if(!sb)return;
+  if(!sb||syncRunning)return;
+  syncRunning=true;
   try{
     const site=await kvGet('site');
-    if(site&&Date.now()-lastLocalSave>4000){ users=site.users; posts=site.posts||[]; comms=site.comms||[]; gMusic=site.gmusic||gMusic; users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}}); cleanAudioNames(); if(migrateGTracks())pushSite(); }
+    if(site&&Date.now()-lastLocalSave>4000){ users=site.users; posts=site.posts||[]; comms=site.comms||[]; gMusic=site.gmusic||gMusic; users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}}); if(migrateGTracks())pushSite(); }
     if(session){
       const my=await kvGet('user:'+session);
       if(my){ friends=my.friends||[];requests=my.requests||[];sent=my.sent||[];joined=my.joined||[];
@@ -302,7 +341,7 @@ async function syncTick(){
       buildTicker();renderPossible();updateHeader();updateBadges();renderProfile();
     }
     rerenderIfChanged();
-  }catch(e){ /* тихо: сеть могла мигнуть */ }
+  }catch(e){ /* тихо: сеть могла мигнуть */ }finally{ syncRunning=false }
 }
 
 /* ---------- СТАТУС ОНЛАЙН (по активности на устройстве) ---------- */
@@ -837,13 +876,16 @@ function bindPlayer(row,src,title){
 function renderMusic(){
   const c=$('#trackList');c.innerHTML='';
   const head=document.createElement('div');head.className='music-head';
-  head.innerHTML='<h3 class="sub-title" style="margin:0">Общая музыка</h3><span class="spacer"></span><button class="btn-primary" id="musicUploadBtn" style="padding:8px 14px">🎵 Загрузить музыку</button>';
+  head.innerHTML='<h3 class="sub-title" style="margin:0">Общая музыка</h3><span class="spacer"></span><button class="btn-primary" id="musicUploadBtn" style="padding:8px 14px">⬆ Загрузить трек</button>';
   c.appendChild(head);
-  head.querySelector('#musicUploadBtn').addEventListener('click',()=>openMusicUpload('music-global'));
+  head.querySelector('#musicUploadBtn').addEventListener('click',()=>{
+    if(!session){openAuth();toast('Войдите, чтобы загрузить трек');return}
+    mediaFilePick('music-global');
+  });
   const my=me();
   if(!gMusic.length){
     const e=document.createElement('div');e.className='card empty';
-    e.textContent='В общем списке пока нет треков. Нажмите «Загрузить музыку» — трек появится у всех, и каждый сможет добавить его себе в плейлист.';
+    e.textContent='В общем списке пока нет треков. Нажмите «Загрузить трек» — он появится у всех, и каждый сможет добавить его себе в плейлист.';
     c.appendChild(e);return;
   }
   gMusic.forEach(tr=>{
@@ -1241,7 +1283,7 @@ function renderMedia(){
   } else if(mediaCat==='music'){
     body='<button class="btn-primary media-add" data-add="1">Добавить аудио</button><div class="list">'+
       (u.media.audio.length
-        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(stripExt(f.name||'Трек'))+'</div><div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button></div>').join('')
+        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(f.name)+'</div><div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button></div>').join('')
         : '<div class="empty">Пока нет аудиозаписей — добавьте первую кнопкой выше</div>')+
       '</div>';
   } else if(mediaCat==='videos'){
@@ -1265,7 +1307,7 @@ function renderMedia(){
     const idx=u.media.photos.findIndex(x=>x.id===pid);
     if(idx>=0)openGallery(u.media.photos.map(f=>f.src),idx);
   }));
-  const add=p.querySelector('.media-add');if(add)add.addEventListener('click',()=>{ if(mediaCat==='music')openMusicUpload('music'); else mediaFilePick(mediaCat); });
+  const add=p.querySelector('.media-add');if(add)add.addEventListener('click',()=>mediaFilePick(mediaCat));
   p.querySelectorAll('[data-del]').forEach(el=>el.addEventListener('click',()=>{
     const cat=el.dataset.cat,id=el.dataset.del;
     askConfirm('Вы действительно хотите удалить?','Да',()=>purgeMedia(cat,id));
@@ -1316,7 +1358,7 @@ $('#wallAddBtn').addEventListener('click',()=>{
 $('#wallCancel').addEventListener('click',closeWall);
 $$('#wallComposer .chip').forEach(b=>b.addEventListener('click',()=>{
   if(!session){openAuth();toast('Войдите, чтобы прикреплять файлы');return}
-  if(b.dataset.w==='music')openMusicUpload('wall-music');else mediaFilePick('wall-'+b.dataset.w);
+  mediaFilePick('wall-'+b.dataset.w);
 }));
 $('#wallPublish').addEventListener('click',()=>{
   const u=me();
