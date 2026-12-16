@@ -90,6 +90,35 @@ async function uploadSafe(file,ext){
     return null;
   }
 }
+/* ---------- ПОЛНОЕ УДАЛЕНИЕ КОНТЕНТА: из всех мест сразу ---------- */
+function purgeMedia(cat,id){
+  const u=me();if(!u)return;
+  let f=null;
+  if(cat==='thoughts'){
+    const idx=+id;
+    if(!u.media.thoughts[idx])return;
+    u.media.thoughts.splice(idx,1);
+  }else{
+    f=u.media[cat].find(x=>x.id===id);
+    if(!f)return;
+    u.media[cat]=u.media[cat].filter(x=>x.id!==id);
+  }
+  if(f&&f.src){
+    if(u.photo===f.src){u.photo=null;updateHeader()}
+    posts.forEach(p=>{
+      if(p.attach&&p.attach.src===f.src){
+        if(p.text&&p.text.trim())delete p.attach;else p._dead=1;
+      }
+    });
+    posts=posts.filter(p=>!p._dead);
+    try{delStorage(f.src)}catch(e){}
+  }
+  saveAll();
+  renderMedia();
+  if(cat==='photos'||$('#view-photos').classList.contains('active'))renderPhotos();
+  if($('#view-profile').classList.contains('active'))renderProfile();
+  toast('Удалено навсегда');
+}
 function delStorage(url){
   const i=url.indexOf('/object/public/media/');
   if(i<0)return;
@@ -680,15 +709,7 @@ function renderPhotos(){
       t.addEventListener('click',()=>openGallery(srcs,srcs.length-1-i));
       t.querySelector('.tile-del').addEventListener('click',e=>{
         e.stopPropagation();
-        askConfirm('Удалить эту фотографию из раздела?','Удалить',async()=>{
-          const u2=me();if(!u2)return;
-          u2.media.photos=u2.media.photos.filter(x=>x.id!==f.id);
-          try{delStorage(f.src)}catch(e){}
-          saveAll();renderPhotos();
-          if($('#view-profile').classList.contains('active'))renderProfile();
-          if(mediaCat==='photos')renderMedia();
-          toast('Фотография удалена');
-        });
+        askConfirm('Вы действительно хотите удалить?','Да',()=>purgeMedia('photos',f.id));
       });
       g.insertBefore(t,g.firstChild);
     });
@@ -1056,15 +1077,8 @@ function renderMedia(){
   }));
   const add=p.querySelector('.media-add');if(add)add.addEventListener('click',()=>mediaFilePick(mediaCat));
   p.querySelectorAll('[data-del]').forEach(el=>el.addEventListener('click',()=>{
-    const cat=el.dataset.cat,id=el.dataset.del,u2=me();if(!u2)return;
-    if(cat==='thoughts')u2.media.thoughts.splice(+id,1);
-    else{
-      const f=u2.media[cat].find(x=>x.id===id);
-      if(f&&f.src){try{delStorage(f.src)}catch(e){}}
-      u2.media[cat]=u2.media[cat].filter(x=>x.id!==id);
-    }
-    saveAll();renderMedia();if(cat==='photos')renderPhotos();
-    toast('Удалено');
+    const cat=el.dataset.cat,id=el.dataset.del;
+    askConfirm('Вы действительно хотите удалить?','Да',()=>purgeMedia(cat,id));
   }));
   const ta=p.querySelector('#thoughtAdd');if(ta)ta.addEventListener('click',addThought);
   const ti=p.querySelector('#thoughtInput');if(ti)ti.addEventListener('keydown',e=>{if(e.key==='Enter')addThought()});
