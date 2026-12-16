@@ -155,6 +155,35 @@ async function ensureChat(peer){
   return k;
 }
 
+/* ---------- УМНАЯ ПЕРЕРИСОВКА: обновляем экран только при реальных изменениях ---------- */
+let lastSig='';
+function stateSig(){
+  try{
+    return JSON.stringify([
+      users.map(u=>[u.id,u.name,u.city,u.bio,u.color,(u.media?u.media.photos.length:0)]),
+      posts.map(p=>[p.id,p.authorId,p.text,p.likes,p.reposts,(p.comments||[]).length,p.attach&&p.attach.src,p.place]),
+      comms.map(c=>[c.id,(c.members||[]).length]),
+      friends,requests,sent,liked,bookmarked,reposted,chatKeys,readMap
+    ]);
+  }catch(e){return 'err'}
+}
+function userBusy(){
+  const wc=$('#wallComposer'); if(wc&&!wc.hidden)return true;
+  const mp=$('#mediaPopup'); if(mp&&!mp.hidden)return true;
+  if($('#lightbox').classList.contains('open'))return true;
+  if($('#notifPanel').classList.contains('open'))return true;
+  if($('#profileEdit')&&!$('#profileEdit').hidden)return true;
+  const ae=document.activeElement;
+  if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'))return true;
+  return false;
+}
+function rerenderIfChanged(){
+  updateBadges();
+  const sig=stateSig();
+  if(userBusy())return;               /* не трогаем экран, пока пользователь занят — догоним на следующем тике */
+  if(sig!==lastSig){ lastSig=sig; rerenderActive(); }
+}
+
 /* ---------- ФОНОВАЯ СИНХРОНИЗАЦИЯ ---------- */
 function rerenderActive(){
   const v=$('.view.active'); const name=v?v.id.replace('view-',''):null;
@@ -193,7 +222,7 @@ async function syncTick(){
       cloudBooted=true;
       buildTicker();renderPossible();updateHeader();updateBadges();renderProfile();
     }
-    rerenderActive();
+    rerenderIfChanged();
   }catch(e){ /* тихо: сеть могла мигнуть */ }
 }
 
