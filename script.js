@@ -31,7 +31,7 @@ try{
 
 /* ---------- ТОСТ И ПЛАШКА ОШИБКИ ---------- */
 let toastTimer=null;
-function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2400)}
+function toast(msg,ms){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),ms||2400)}
 let cloudWarned=false;
 function cloudError(msg){
   if(cloudWarned)return; cloudWarned=true;
@@ -79,7 +79,12 @@ async function uploadSafe(file,ext){
     return data.publicUrl;
   }catch(e){
     const m=(e&&e.message)?e.message:'ошибка связи';
-    toast('Не удалось загрузить файл: '+m);
+    let human=m;
+    if(/Bucket not found/i.test(m))human='хранилище media не создано в Supabase — выполните SQL из инструкции (создание бакета)';
+    else if(/security policy|permission denied|42501/i.test(m))human='база запрещает запись — нужно выполнить SQL с политикой media_public';
+    else if(/Invalid API key|JWT|401/i.test(m))human='ключ проекта не подходит — скопируйте заново из Settings → API Keys';
+    else if(/Failed to fetch|NetworkError|network/i.test(m))human='нет связи с базой — проверьте интернет';
+    toast('Не удалось загрузить файл: '+human,8000);
     return null;
   }
 }
