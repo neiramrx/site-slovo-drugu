@@ -657,3 +657,19 @@ body.locked #authModal{display:grid !important; z-index:1000}
 body.locked #authClose{display:none}
 #toast{z-index:1100}
 .cloud-banner{z-index:1200}
+
+
+/* ============ КЛИК ПО АВАТАРУ: переход в профиль ============ */
+.avatar-ph[data-uid]{cursor:pointer;transition:filter .15s,transform .15s}
+.avatar-ph[data-uid]:hover{filter:brightness(1.18)}
+
+/* ============ КОММЕНТАРИИ: аватар автора, инструменты, редактирование ============ */
+.avatar-ph.cmt{width:28px;height:28px;font-size:11px;flex-shrink:0}
+.comment-main{flex:1;min-width:0}
+.comment-name{font-weight:600;font-size:13px}
+.comment-text{margin-top:2px}
+.comment-tools{display:flex;gap:4px;margin-left:auto;flex-shrink:0;align-self:flex-start}
+.comment-tools button{font-size:13px;line-height:1;opacity:.5;padding:3px 4px;border-radius:6px;transition:opacity .15s,background .15s}
+.comment-tools button:hover{opacity:1;background:var(--panel2)}
+.comment-edit-area{flex:1;min-width:0}
+.comment-edit-area .post-edit-ta{margin-bottom:6px}

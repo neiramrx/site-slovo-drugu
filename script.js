@@ -10,6 +10,7 @@ const PALETTE=['#8b5cf6','#3b82f6','#22c55e','#f59e0b','#ec4899','#06b6d4'];
 let sb=null, cloudOK=false;
 let users=[],posts=[],comms=[],chats=[],session=null;
 let liked=[],bookmarked=[],reposted=[],friends=[],requests=[],sent=[],joined=[],notifSeen=false,readMap={},chatKeys=[];
+let bmUnread=[],viewUserId=null;const openComments=new Set();
 const me=()=>users.find(u=>u.id===session)||null;
 const userById=id=>users.find(u=>u.id===id);
 function initials(n){return (n||'').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()}
@@ -62,7 +63,7 @@ async function kvMutate(key,fn){const cur=(await kvGet(key))||{};const nv=fn(cur
 let pushQueue=Promise.resolve();
 function pushSite(){const v={users,posts,comms};pushQueue=pushQueue.then(()=>kvSet('site',v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились'))}
 function pushMy(){if(!session)return;const _u=users.find(x=>x.id===session);if(_u){try{local.set('sf_self',_u)}catch(e){}}
-const v={friends,requests,sent,joined,liked,bookmarked,reposted,notifSeen,readMap,chatKeys};pushQueue=pushQueue.then(()=>kvSet('user:'+session,v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились'))}
+const v={friends,requests,sent,joined,liked,bookmarked,reposted,notifSeen,readMap,chatKeys,bmUnread};pushQueue=pushQueue.then(()=>kvSet('user:'+session,v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились'))}
 function saveAll(){pushSite();pushMy()}
 async function siteMutate(fn){const cur=(await kvGet('site'))||{users,posts,comms};const nv=fn(cur);await kvSet('site',nv);users=nv.users;posts=nv.posts;comms=nv.comms||[];users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}})}
 async function userMutate(id,fn){const cur=(await kvGet('user:'+id))||{};return await kvMutate('user:'+id,fn)}
@@ -134,7 +135,7 @@ async function loadMy(){
   const my=(await kvGet('user:'+session))||{};
   friends=my.friends||[]; requests=my.requests||[]; sent=my.sent||[];
   joined=my.joined||[]; liked=my.liked||[]; bookmarked=my.bookmarked||[];
-  reposted=my.reposted||[]; notifSeen=!!my.notifSeen; readMap=my.readMap||{}; chatKeys=my.chatKeys||[];
+  reposted=my.reposted||[]; notifSeen=!!my.notifSeen; readMap=my.readMap||{}; chatKeys=my.chatKeys||[]; bmUnread=my.bmUnread||[];
 }
 async function loadChats(){
   const rows=await Promise.all(chatKeys.map(k=>kvGet('chat:'+k)));
@@ -194,7 +195,7 @@ function rerenderActive(){
   else if(name==='communities')renderCommunities();
   else if(name==='photos')renderPhotos();
   else if(name==='music')renderMusic();
-  else if(name==='bookmarks')renderBookmarks();
+  else if(name==='bookmarks'){renderBookmarks();markBookmarksRead()}
   else if(name==='profile')renderProfile();
   else if(name==='search'){ /* поиск не трогаем */ }
 }
@@ -207,7 +208,7 @@ async function syncTick(){
       const my=await kvGet('user:'+session);
       if(my){ friends=my.friends||[];requests=my.requests||[];sent=my.sent||[];joined=my.joined||[];
         liked=my.liked||[];bookmarked=my.bookmarked||[];reposted=my.reposted||[];
-        readMap=my.readMap||{}; const newKeys=my.chatKeys||chatKeys;
+        readMap=my.readMap||{}; bmUnread=my.bmUnread||[]; const newKeys=my.chatKeys||chatKeys;
         const grew=newKeys.length>chatKeys.length; chatKeys=newKeys;
         for(const k of chatKeys){ const row=await kvGet('chat:'+k); if(!row)continue;
           let ch=chats.find(c=>c.key===k);
@@ -244,7 +245,7 @@ function showView(name){
   if(name==='communities')renderCommunities();
   if(name==='photos')renderPhotos();
   if(name==='music')renderMusic();
-  if(name==='bookmarks')renderBookmarks();
+  if(name==='bookmarks'){renderBookmarks();markBookmarksRead()}
   if(name==='profile')renderProfile();
   if(name==='settings')renderSettings();
   if(name!=='profile')closeMedia();
@@ -254,17 +255,36 @@ function showView(name){
 /* ---------- АВАТАРЫ И ШАПКА ---------- */
 function fillAvatar(el,user){
   el.innerHTML='';
+  if(el)el.dataset.uid=user?String(user.id):'';
   if(user&&user.photo){const img=document.createElement('img');img.src=user.photo;img.alt='';img.className='ph-img';el.style.background=user.color;el.appendChild(img)}
   else if(user){el.style.background=user.color;el.textContent=initials(user.name)}
   else{el.textContent='?';el.style.background='var(--panel2)'}
 }
 function avStr(user,cls){
-  if(user&&user.photo)return '<span class="avatar-ph '+cls+'"><img class="ph-img" src="'+user.photo+'" alt=""></span>';
-  if(user)return '<span class="avatar-ph '+cls+'" style="background:'+user.color+'">'+initials(user.name)+'</span>';
+  const du=user?' data-uid="'+user.id+'"':'';
+  if(user&&user.photo)return '<span class="avatar-ph '+cls+'"'+du+'><img class="ph-img" src="'+user.photo+'" alt=""></span>';
+  if(user)return '<span class="avatar-ph '+cls+'"'+du+' style="background:'+user.color+'">'+initials(user.name)+'</span>';
   return '<span class="avatar-ph '+cls+'">?</span>';
 }
 function phEl(user,cls){const d=document.createElement('span');d.className='avatar-ph '+cls;fillAvatar(d,user);return d}
 function updateHeader(){const u=me();fillAvatar($('#headerPh'),u);fillAvatar($('#composerPh'),u)}
+
+/* ---------- КЛИК ПО АВАТАРУ → ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ ---------- */
+function openUserProfile(id){
+  if(!session){openAuth();return}
+  const u=userById(id);if(!u)return;
+  viewUserId=(id===session)?null:id;
+  showView('profile');
+  if(viewUserId)toast('Страница: '+u.name);
+}
+document.addEventListener('click',e=>{
+  const av=e.target.closest&&e.target.closest('.avatar-ph[data-uid]');
+  if(!av)return;
+  if(av.closest('#profileShell')||av.closest('#repostDrawer'))return;
+  e.preventDefault();e.stopPropagation();
+  openUserProfile(+av.dataset.uid);
+},true);
+function markBookmarksRead(){if(bmUnread.length){bmUnread=[];pushMy();updateBadges()}}
 
 /* ---------- КАРТОЧКА ЗАПИСИ ---------- */
 function postCard(p){
@@ -291,8 +311,14 @@ function postCard(p){
       '<button class="act bm'+(isBm?' bm':'')+'" data-a="bm">🔖</button>'+
       (mine?'<button class="act" data-a="edit" title="Редактировать запись">✏️</button><button class="act del" data-a="del" title="Удалить запись">🗑</button>':'')+
     '</div>'+
-    '<div class="comment-block" hidden>'+
-      (p.comments||[]).map(c=>'<div class="comment"><b>'+escapeHTML(c.name)+'</b><div><div>'+escapeHTML(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div></div>').join('')+
+    '<div class="comment-block"'+(openComments.has(p.id)?'':' hidden')+'>'+
+      (p.comments||[]).map(c=>{
+        const own=session&&c.uid===session;
+        return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+escapeHTML(c.text)+'</div><div class="post-time">'+ago(c.time)+(c.edited?' · изменено':'')+'</div></div>'+
+          (own?'<span class="comment-tools"><button class="c-edit" title="Редактировать комментарий">✏️</button><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
+        '</div>';
+      }).join('')+
       '<div class="comment-input"><input type="text" placeholder="Ваш комментарий..."><button class="btn-primary" style="padding:7px 14px;font-size:13px">OK</button></div>'+
     '</div>';
   const pa=el.querySelector('.post-attach');
@@ -305,15 +331,17 @@ function postCard(p){
     pushMy(); renderFeed(); renderBookmarks();
   });
   el.querySelector('[data-a=comment]').addEventListener('click',()=>{
-    const cb=el.querySelector('.comment-block'); cb.hidden=!cb.hidden;
-    if(!cb.hidden)cb.querySelector('input').focus();
+    const cb=el.querySelector('.comment-block');
+    if(cb.hidden){openComments.add(p.id);cb.hidden=false;cb.querySelector('input').focus()}
+    else{openComments.delete(p.id);cb.hidden=true}
   });
   el.querySelector('[data-a=repost]').addEventListener('click',()=>openRepostModal(p));
   el.querySelector('[data-a=bm]').addEventListener('click',()=>{
     if(!session){openAuth();return}
     const i=bookmarked.indexOf(p.id);
-    if(i<0){bookmarked.push(p.id);toast('Добавлено в закладки')}else{bookmarked.splice(i,1);toast('Убрано из закладок')}
-    pushMy(); renderFeed();
+    if(i<0){bookmarked.push(p.id);if(!bmUnread.includes(p.id))bmUnread.push(p.id);toast('Добавлено в закладки')}
+    else{bookmarked.splice(i,1);bmUnread=bmUnread.filter(x=>x!==p.id);toast('Убрано из закладок')}
+    pushMy();updateBadges(); renderFeed();
   });
   const editBtn=el.querySelector('[data-a=edit]');
   if(editBtn)editBtn.addEventListener('click',()=>startPostEdit(el,p));
@@ -331,14 +359,55 @@ function postCard(p){
     if(!text)return;
     if(!session){openAuth();toast('Войдите, чтобы комментировать');return}
     const c={uid:session,name:me().name,text,time:Date.now()};
-    (p.comments=p.comments||[]).push(c);
-    siteMutate(s=>{const q=s.posts.find(x=>x.id===p.id);if(q){q.comments=q.comments||[];q.comments.push(c)}return s});
-    inp.value=''; renderFeed();
+    openComments.add(p.id);
+    mutatePost(p.id,q=>{(q.comments=q.comments||[]).push(c)});
+    inp.value='';
   };
   ci.querySelector('button').addEventListener('click',send);
   ci.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
   attachEmoji(ci.querySelector('input'),ci,ci.querySelector('button'));
+  el.querySelectorAll('.c-del').forEach(btn=>btn.addEventListener('click',()=>{
+    const wrap=btn.closest('.comment');const tm=+wrap.dataset.ctime;
+    askConfirm('Удалить ваш комментарий?','Удалить',async()=>{
+      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>!(c.uid===session&&c.time===tm))});
+      if(ok)toast('Комментарий удалён');
+    });
+  }));
+  el.querySelectorAll('.c-edit').forEach(btn=>btn.addEventListener('click',()=>{
+    const wrap=btn.closest('.comment');const tm=+wrap.dataset.ctime;
+    const c=(p.comments||[]).find(x=>x.uid===session&&x.time===tm);if(!c)return;
+    startCommentEdit(wrap,p,c);
+  }));
   return el;
+}
+
+/* ---------- ЗАПИСЬ В БАЗУ С ПОВТОРОМ И ПЕРЕРИСОВКОЙ ---------- */
+async function mutatePost(postId,fn){
+  try{
+    await siteMutate(s=>{const q=s.posts.find(x=>x.id===postId);if(q)fn(q);return s});
+    refreshAll();updateBadges();
+    return true;
+  }catch(e){toast('Нет связи с базой — изменения не сохранились');return false}
+}
+
+/* ---------- РЕДАКТИРОВАНИЕ СВОЕГО КОММЕНТАРИЯ ---------- */
+function startCommentEdit(wrap,p,c){
+  if(wrap.querySelector('.comment-edit-area'))return;
+  const area=document.createElement('div');area.className='comment-edit-area';
+  const ta=document.createElement('textarea');ta.className='post-edit-ta';ta.value=c.text;ta.rows=2;
+  const row=document.createElement('div');row.className='post-edit-row';
+  row.innerHTML='<button class="btn-primary">Сохранить</button><button class="btn-ghost">Отмена</button>';
+  area.appendChild(ta);area.appendChild(row);
+  wrap.querySelector('.comment-text').replaceWith(area);
+  attachEmoji(ta,row,row.firstChild);
+  row.querySelector('.btn-primary').addEventListener('click',async()=>{
+    const t=ta.value.trim();
+    if(!t){toast('Комментарий не может быть пустым');return}
+    const ok=await mutatePost(p.id,q=>{const cc=(q.comments||[]).find(x=>x.uid===c.uid&&x.time===c.time);if(cc){cc.text=t;cc.edited=true}});
+    if(ok)toast('Комментарий обновлён');
+  });
+  row.querySelector('.btn-ghost').addEventListener('click',()=>refreshAll());
+  ta.focus();
 }
 function startPostEdit(el,p){
   let area=el.querySelector('.post-edit-area');
@@ -666,7 +735,7 @@ function renderBookmarks(){
 
 /* ---------- ПРОФИЛЬ ---------- */
 function renderProfile(){
-  const u=me();
+  const u=viewUserId?userById(viewUserId):me();
   const nameEl=$('#profileName'),infoEl=$('#profileInfo'),ph=$('#profilePh');
   if(!u){
     fillAvatar(ph,null);
@@ -679,22 +748,31 @@ function renderProfile(){
     const ga=$('#goAuth');if(ga)ga.addEventListener('click',e=>{e.preventDefault();openAuth()});
     const wall=$('#profilePosts');wall.innerHTML='';
   } else {
+    const self=!viewUserId||viewUserId===session;
     fillAvatar(ph,u);
     nameEl.textContent=u.name;
-    $('#profileStatus').textContent=document.body.classList.contains('is-online')?'онлайн':'оффлайн';
+    $('#profileStatus').textContent=self?(document.body.classList.contains('is-online')?'онлайн':'оффлайн'):'оффлайн';
     const rows=[['Отчество',u.patr],['Дата рождения',fmtDate(u.birth)],['Пол',u.gender],['Город',u.city],
       ['Образование',u.edu],['Работа',u.job],['Хобби',u.hobby],['Интересы',u.ints],['Цели',u.goals]];
     infoEl.innerHTML=rows.filter(r=>r[1]).map(r=>'<b>'+r[0]+':</b> '+escapeHTML(String(r[1]))).join('<br>')+
       '<br><b>О себе:</b> '+escapeHTML(u.bio||'нажмите «Редактировать» и расскажите о себе')+
       '<br><b>Почта:</b> '+escapeHTML(u.email);
-    $('#editProfileBtn').hidden=false;$('#avatarAddBtn').hidden=false;
-    $('#mediaRow').hidden=false;$('#wallAddBtn').hidden=false;
-    $('#statFriends').textContent=friends.length;
-    $('#statPosts').textContent=posts.filter(p=>p.authorId===session).length;
+    $('#editProfileBtn').hidden=!self;$('#avatarAddBtn').hidden=!self;
+    $('#mediaRow').hidden=!self;$('#wallAddBtn').hidden=!self;
+    if(!self){closeMedia();closeWall();$('#profileEdit').hidden=true}
+    if(self)$('#statFriends').textContent=friends.length;
+    else{
+      $('#statFriends').textContent='—';
+      const vid=u.id;
+      kvGet('user:'+vid).then(rec=>{if(viewUserId===vid)$('#statFriends').textContent=(rec&&rec.friends)?rec.friends.length:'—'}).catch(()=>{});
+    }
+    $('#statPosts').textContent=posts.filter(p=>p.authorId===u.id).length;
     $('#statPhotos').textContent=u.media.photos.length;
     const wall=$('#profilePosts');wall.innerHTML='';
     const mine=posts.filter(p=>p.authorId===u.id&&p.place==='wall').sort((a,b)=>b.time-a.time);
-    if(!mine.length)wall.innerHTML='<div class="card empty">На стене пока пусто. Нажмите ➕ под заголовком «Стена», чтобы написать первую запись!</div>';
+    if(!mine.length)wall.innerHTML=self
+      ?'<div class="card empty">На стене пока пусто. Нажмите ➕ под заголовком «Стена», чтобы написать первую запись!</div>'
+      :'<div class="card empty">На стене пользователя пока пусто.</div>';
     mine.forEach(p=>wall.appendChild(postCard(p)));
   }
 }
@@ -725,7 +803,7 @@ $('#saveProfileBtn').addEventListener('click',()=>{
   saveAll();updateHeader();renderProfile();
   $('#profileEdit').hidden=true;toast('Профиль сохранён');
 });
-$('#profileShell').addEventListener('click',()=>{const u=me();if(u&&u.photo)openLightbox(u.photo)});
+$('#profileShell').addEventListener('click',()=>{const u=viewUserId?userById(viewUserId):me();if(u&&u.photo)openLightbox(u.photo)});
 
 /* ---------- ЗАГРУЗКА ФАЙЛОВ В ОБЛАКО ---------- */
 $('#avatarAddBtn').addEventListener('click',()=>{
@@ -793,7 +871,7 @@ $('#saveSettings').addEventListener('click',()=>{
   u.name=$('#setName').value.trim()||u.name;
   u.city=$('#setCity').value.trim();
   u.bio=$('#setBio').value.trim();
-  saveAll();updateHeader();toast('Настройки сохранены');showView('profile');
+  saveAll();updateHeader();toast('Настройки сохранены');viewUserId=null;showView('profile');
 });
 $('#settingsLogout').addEventListener('click',logout);
 
@@ -815,7 +893,7 @@ $('#loginForm').addEventListener('submit',async e=>{
   session=u.id;local.set('sf_session',session);local.set('sf_self',u);
   await loadMy();await loadChats();
   closeAuth();applyLock();updateHeader();updateBadges();
-  toast('С возвращением, '+u.name.split(' ')[0]+'!');showView('feed');
+  viewUserId=null;toast('С возвращением, '+u.name.split(' ')[0]+'!');showView('feed');
 });
 $('#regForm').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -830,12 +908,12 @@ $('#regForm').addEventListener('submit',async e=>{
   friends=[];requests=[];sent=[];joined=[];liked=[];bookmarked=[];reposted=[];readMap={};chatKeys=[];notifSeen=false;
   await loadChats();
   closeAuth();applyLock();updateHeader();updateBadges();
-  toast('Добро пожаловать, '+name.split(' ')[0]+'!');showView('profile');
+  viewUserId=null;toast('Добро пожаловать, '+name.split(' ')[0]+'!');showView('profile');
 });
 function logout(){
   session=null;local.set('sf_session',null);
   friends=[];requests=[];sent=[];joined=[];liked=[];bookmarked=[];reposted=[];readMap={};chatKeys=[];
-  chats=[];notifSeen=false;
+  chats=[];notifSeen=false;bmUnread=[];viewUserId=null;
   applyLock();
   updateHeader();updateBadges();toast('Вы вышли из аккаунта');showView('feed');
 }
@@ -889,13 +967,13 @@ $('#themeBtn').addEventListener('click',()=>{
   local.set('sf_theme',light?'light':'dark');
   $('#themeBtn .ico').textContent=light?'☀️':'🌙';
 });
-$$('[data-nav]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();showView(a.dataset.nav)}));
+$$('[data-nav]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();if(a.dataset.nav==='profile')viewUserId=null;showView(a.dataset.nav)}));
 
 /* ---------- БЕЙДЖИ ---------- */
 function updateMsgBadge(){$('#msgBadge').textContent=unreadChatsCount()?unreadChatsCount():''}
 function updateBellBadge(){$('#bellBadge').textContent=(!notifSeen&&notifCount())?notifCount():''}
 function updateBadges(){
-  $('#bmBadge').textContent=bookmarked.length?bookmarked.length:'';
+  $('#bmBadge').textContent=bmUnread.length?bmUnread.length:'';
   $('#frBadge').textContent=requests.length?requests.length:'';
   updateMsgBadge();updateBellBadge();
 }
