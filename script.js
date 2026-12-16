@@ -1450,9 +1450,193 @@ $('#confirmModal').addEventListener('click',e=>{
   if(e.target===$('#confirmModal')){$('#confirmModal').classList.remove('open');pendingConfirm=null}
 });
 
+/* ---------- КАСТОМНЫЙ ВИДЕОПЛЕЕР ПОД СТИЛЬ САЙТА ----------
+   Свои кнопки и меню вместо стандартных: пуск/пауза, перемотка, громкость,
+   скорость воспроизведения и выбор качества (от исходного до 144p).
+   Пониженное качество рендерится через canvas — картинка реально становится
+   ниже разрешением, звук и ход времени не меняются. */
+let VP=null;
+function fmtVTime(t){
+  t=Math.max(0,Math.floor(t||0));
+  const s=t%60,m=Math.floor(t/60)%60,h=Math.floor(t/3600);
+  return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0');
+}
+function destroyPlayer(){
+  if(!VP)return;
+  try{VP.v.pause()}catch(e){}
+  if(VP.raf)cancelAnimationFrame(VP.raf);
+  if(VP.docClick)document.removeEventListener('click',VP.docClick);
+  try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
+  VP=null;
+}
+function buildVideoPlayer(wrap,src){
+  destroyPlayer();
+  const box=document.createElement('div');
+  box.className='lb-player';
+  box.innerHTML=
+    '<video class="vp-video" src="'+src+'" playsinline autoplay></video>'+
+    '<canvas class="vp-canvas" hidden></canvas>'+
+    '<div class="vp-click"></div>'+
+    '<button class="vp-bigplay" hidden title="Воспроизвести">▶</button>'+
+    '<div class="vctrl">'+
+      '<div class="vbar" title="Перемотка"><div class="vbuf"></div><div class="vfill"><span class="vknob"></span></div></div>'+
+      '<div class="vrow">'+
+        '<button class="vbtn vplay" title="Пауза / Пуск">❚❚</button>'+
+        '<span class="vtime"><span class="t-cur">0:00</span> / <span class="t-dur">0:00</span></span>'+
+        '<button class="vbtn vmute" title="Звук вкл/выкл">🔊</button>'+
+        '<input class="vvol" type="range" min="0" max="1" step="0.05" value="1" title="Громкость">'+
+        '<span class="spacer"></span>'+
+        '<span class="vq"></span>'+
+        '<button class="vbtn vmenu-btn" title="Настройки">⋮</button>'+
+        '<button class="vbtn vfull" title="Во весь экран">⛶</button>'+
+      '</div>'+
+    '</div>'+
+    '<div class="vmenu" hidden></div>';
+  wrap.appendChild(box);
+  const v=box.querySelector('.vp-video'),cv=box.querySelector('.vp-canvas'),
+        click=box.querySelector('.vp-click'),big=box.querySelector('.vp-bigplay'),
+        bar=box.querySelector('.vbar'),fill=box.querySelector('.vfill'),buf=box.querySelector('.vbuf'),
+        play=box.querySelector('.vplay'),tCur=box.querySelector('.t-cur'),tDur=box.querySelector('.t-dur'),
+        mute=box.querySelector('.vmute'),vol=box.querySelector('.vvol'),vq=box.querySelector('.vq'),
+        menuBtn=box.querySelector('.vmenu-btn'),menu=box.querySelector('.vmenu'),
+        full=box.querySelector('.vfull');
+  const ctx=cv.getContext('2d');
+  const STD=[2160,1440,1080,720,480,360,240,144];
+  const st={v,cv,click,big,bar,fill,buf,play,tCur,tDur,mute,vol,vq,menu,menuBtn,full,
+            raf:0,vw:0,vh:0,q:0,quals:[],speed:1,view:'root',drag:false,docClick:null};
+  VP=st;
+  function draw(){
+    if(VP!==st||cv.hidden)return;
+    ctx.drawImage(v,0,0,cv.width,cv.height);
+    if(v.paused||v.ended){st.raf=0;return}
+    st.raf=requestAnimationFrame(draw);
+  }
+  function applyQ(h){
+    st.q=h;
+    const useCv=h&&st.vh&&h<st.vh;
+    if(useCv){
+      const w=Math.max(2,Math.round(st.vw*h/st.vh/2)*2);
+      cv.width=w;cv.height=h;
+      cv.hidden=false;v.style.visibility='hidden';
+      cancelAnimationFrame(st.raf);st.raf=requestAnimationFrame(draw);
+    }else{
+      cancelAnimationFrame(st.raf);st.raf=0;
+      cv.hidden=true;v.style.visibility='visible';
+    }
+    renderMenu();
+  }
+  function setSpeed(r){st.speed=r;v.playbackRate=r;renderMenu()}
+  function renderMenu(){
+    vq.textContent=st.q?st.q+'p':'';
+    if(st.view==='root'){
+      menu.innerHTML=
+        '<button class="vmenu-item" data-go="speed"><span>Скорость воспроизведения</span><span class="vbadge">'+(st.speed===1?'обычная':st.speed+'×')+'</span></button>'+
+        '<button class="vmenu-item" data-go="quality"><span>Качество</span><span class="vbadge">'+(st.q?st.q+'p':(st.vh?'исходное · '+st.vh+'p':'исходное'))+'</span></button>';
+    }else if(st.view==='speed'){
+      menu.innerHTML=
+        '<button class="vmenu-item back" data-go="root"><span>‹ Назад</span></button>'+
+        [0.25,0.5,0.75,1,1.25,1.5,2].map(r=>
+          '<button class="vmenu-item opt'+(st.speed===r?' on':'')+'" data-rate="'+r+'"><span>'+(r===1?'Обычная':r+'×')+'</span>'+(st.speed===r?'<span class="vmark">✓</span>':'')+'</button>'
+        ).join('');
+    }else{
+      menu.innerHTML=
+        '<button class="vmenu-item back" data-go="root"><span>‹ Назад</span></button>'+
+        '<button class="vmenu-item opt'+(st.q===0?' on':'')+'" data-q="0"><span>Исходное'+(st.vh?' · '+st.vh+'p':'')+'</span>'+(st.q===0?'<span class="vmark">✓</span>':'')+'</button>'+
+        st.quals.map(h=>
+          '<button class="vmenu-item opt'+(st.q===h?' on':'')+'" data-q="'+h+'"><span>'+h+'p</span>'+(st.q===h?'<span class="vmark">✓</span>':'')+'</button>'
+        ).join('');
+    }
+  }
+  function toggle(){
+    if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}
+    else v.pause();
+  }
+  function seekTo(clientX){
+    const r=bar.getBoundingClientRect();
+    const x=Math.min(1,Math.max(0,(clientX-r.left)/Math.max(1,r.width)));
+    if(v.duration)v.currentTime=x*v.duration;
+  }
+  v.addEventListener('loadedmetadata',()=>{
+    st.vw=v.videoWidth||0;st.vh=v.videoHeight||0;
+    st.quals=STD.filter(h=>h<st.vh);
+    tDur.textContent=fmtVTime(v.duration);
+    renderMenu();
+  });
+  v.addEventListener('timeupdate',()=>{
+    tCur.textContent=fmtVTime(v.currentTime);
+    if(v.duration&&!st.drag)fill.style.width=(v.currentTime/v.duration*100)+'%';
+    let end=0;
+    for(let i=0;i<v.buffered.length;i++)if(v.buffered.end(i)>end)end=v.buffered.end(i);
+    if(v.duration)buf.style.width=Math.min(100,end/v.duration*100)+'%';
+  });
+  v.addEventListener('play',()=>{
+    play.textContent='❚❚';big.hidden=true;
+    if(!cv.hidden){cancelAnimationFrame(st.raf);st.raf=requestAnimationFrame(draw)}
+  });
+  v.addEventListener('pause',()=>{
+    play.textContent='▶';big.hidden=false;
+    if(!cv.hidden)ctx.drawImage(v,0,0,cv.width,cv.height);
+  });
+  v.addEventListener('seeked',()=>{if(!cv.hidden)ctx.drawImage(v,0,0,cv.width,cv.height)});
+  v.addEventListener('ended',()=>{play.textContent='▶';big.hidden=false});
+  v.addEventListener('waiting',()=>box.classList.add('v-loading'));
+  v.addEventListener('playing',()=>box.classList.remove('v-loading'));
+  v.addEventListener('volumechange',()=>{
+    mute.textContent=(v.muted||!v.volume)?'🔇':'🔊';
+    vol.value=v.muted?0:v.volume;
+  });
+  let tried=false;
+  v.addEventListener('canplay',()=>{
+    box.classList.remove('v-loading');
+    if(!tried){tried=true;if(v.paused){const p=v.play();if(p&&p.catch)p.catch(()=>{})}}
+  });
+  play.addEventListener('click',toggle);
+  click.addEventListener('click',toggle);
+  click.addEventListener('dblclick',()=>{full.click()});
+  big.addEventListener('click',toggle);
+  mute.addEventListener('click',()=>{v.muted=!v.muted});
+  vol.addEventListener('input',()=>{v.volume=+vol.value;v.muted=(+vol.value===0)});
+  bar.addEventListener('pointerdown',e=>{
+    st.drag=true;seekTo(e.clientX);
+    const mv=ev=>seekTo(ev.clientX);
+    const up=()=>{st.drag=false;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up)};
+    window.addEventListener('pointermove',mv);
+    window.addEventListener('pointerup',up);
+  });
+  menuBtn.addEventListener('click',e=>{
+    e.stopPropagation();
+    st.view='root';renderMenu();
+    menu.hidden=!menu.hidden;
+  });
+  menu.addEventListener('click',e=>{
+    e.stopPropagation();
+    const b=e.target.closest('.vmenu-item');
+    if(!b)return;
+    if(b.dataset.go){st.view=b.dataset.go;renderMenu();return}
+    if(b.dataset.rate){setSpeed(+b.dataset.rate);st.view='root';renderMenu();return}
+    if(b.dataset.q!==undefined){
+      applyQ(+b.dataset.q);
+      menu.hidden=true;
+    }
+  });
+  st.docClick=()=>{if(!menu.hidden)menu.hidden=true};
+  document.addEventListener('click',st.docClick);
+  const shell=document.getElementById('lbShell');
+  full.addEventListener('click',()=>{
+    if(document.fullscreenElement){document.exitFullscreen()}
+    else if(shell&&shell.requestFullscreen){shell.requestFullscreen()}
+  });
+  st.toggle=toggle;
+  st.seek=d=>{if(v.duration)v.currentTime=Math.min(v.duration,Math.max(0,v.currentTime+d))};
+  st.toggleFull=()=>full.click();
+  renderMenu();
+  if(v.paused)big.hidden=false;
+}
+
 /* ---------- ПРОСМОТРЩИК ФОТО/ВИДЕО: РАМКА КАК ВО ВКОНТАКТЕ ---------- */
 let lbItems=[],lbIdx=0,lbCtx=null,lbVideo=false,lbPh=null;
 function lbRender(){
+  destroyPlayer();
   const it=lbItems[lbIdx];
   const wrap=$('#lbMedia'),fr=$('#lbFrame');
   const oldV=wrap.querySelector('video');if(oldV){try{oldV.pause()}catch(e){}}
@@ -1466,9 +1650,7 @@ function lbRender(){
       const d=document.createElement('div');d.className='lb-ph';d.style.background=lbPh;
       wrap.appendChild(d);lbPh=null;
     }else if(lbVideo){
-      const v=document.createElement('video');
-      v.src=it;v.controls=true;v.autoplay=true;v.playsInline=true;v.className='lb-video';
-      wrap.appendChild(v);
+      buildVideoPlayer(wrap,it);
     }else{
       const img=document.createElement('img');img.id='lightboxImg';img.src=it;img.alt='';
       wrap.appendChild(img);
@@ -1495,6 +1677,7 @@ function openPlaceholder(grad){
   $('#lightbox').classList.add('open');
 }
 function closeLightbox(){
+  destroyPlayer();
   const wrap=$('#lbMedia');const v=wrap&&wrap.querySelector('video');
   if(v){try{v.pause()}catch(e){}}
   $('#lightbox').classList.remove('open');
@@ -1597,6 +1780,12 @@ $('#lightbox').addEventListener('click',e=>{if(e.target===$('#lightbox'))closeLi
 document.addEventListener('keydown',e=>{
   if($('#lightbox').classList.contains('open')){
     if(e.key==='Escape'){closeLightbox();closeAllEmoji();return}
+    if(lbVideo&&VP&&e.target.tagName!=='INPUT'&&e.target.tagName!=='TEXTAREA'){
+      if(e.key==='ArrowLeft'){VP.seek(-5);e.preventDefault();return}
+      if(e.key==='ArrowRight'){VP.seek(5);e.preventDefault();return}
+      if(e.key===' '){VP.toggle();e.preventDefault();return}
+      if(e.key==='f'||e.key==='F'){VP.toggleFull();e.preventDefault();return}
+    }
     if(lbItems.length>1&&!lbVideo){
       if(e.key==='ArrowLeft'){lbIdx=(lbIdx-1+lbItems.length)%lbItems.length;lbRender()}
       if(e.key==='ArrowRight'){lbIdx=(lbIdx+1)%lbItems.length;lbRender()}
