@@ -236,7 +236,7 @@ async function loadCloud(){
   users=site.users; posts=site.posts||[]; comms=site.comms||[];
   gMusic=site.gmusic||[];
   users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}});
-  if(migrateGTracks())await kvSet('site',{users,posts,comms,gmusic:gMusic});
+  if(migrateGTracks()||cleanAudioNames())await kvSet('site',{users,posts,comms,gmusic:gMusic});
   session=local.get('sf_session',null);
   if(session && !users.find(u=>u.id===session)) session=null;
   if(session){
@@ -882,7 +882,7 @@ function renderMusic(){
   c.appendChild(head);
   head.querySelector('#musicUploadBtn').addEventListener('click',()=>{
     if(!session){openAuth();toast('Войдите, чтобы загрузить трек');return}
-    mediaFilePick('music-global');
+    openMusicUpload('music-global');
   });
   const my=me();
   if(!gMusic.length){
@@ -1003,7 +1003,7 @@ $('#profileShell').addEventListener('click',()=>{const u=viewUserId?userById(vie
 
 /* ---------- ИМЯ ТРЕКА БЕЗ РАСШИРЕНИЯ ---------- */
 const stripExt=n=>{const s=String(n||'');const c=s.replace(/\.[a-z0-9]+$/i,'').trim();return c||s||'Трек'};
-function cleanAudioNames(){users.forEach(u=>{if(u.media&&u.media.audio)u.media.audio.forEach(a=>{if(a.name)a.name=stripExt(a.name)})})}
+function cleanAudioNames(){let ch=false;users.forEach(u=>{if(u.media&&u.media.audio)u.media.audio.forEach(a=>{if(a.name&&a.name!==stripExt(a.name)){a.name=stripExt(a.name);ch=true}})});return ch}
 
 /* ---------- ОКНО ЗАГРУЗКИ МУЗЫКИ ---------- */
 (function(){
@@ -1068,13 +1068,18 @@ $('#musicDoneBtn').addEventListener('click',async()=>{
     wallAttach={type:'music',src:url,name:name};showWallAttach();
     closeMusicUpload();
   }else{
-    const item={id:'a'+uid(),name:name,src:url};
-    if(kind==='music-global')item.g=1;
-    u.media.audio.push(item);
+    if(kind==='music-global'){
+      gMusic.push({id:'g'+uid(),name:name,src:url,owner:session,ownerName:u.name});
+      saveAll();renderMusic();
+      toast('Трек добавлен в общий список — его увидят все');
+      closeMusicUpload();
+      return;
+    }
+    u.media.audio.push({id:'a'+uid(),name:name,src:url});
     saveAll();renderMusic();
     if(mediaCat==='music')renderMedia();
     if($('#view-profile').classList.contains('active'))renderProfile();
-    toast(kind==='music-global'?'Трек добавлен в общий список — его увидят все':'Трек добавлен в ваш плейлист');
+    toast('Трек добавлен в ваш плейлист');
     closeMusicUpload();
   }
 });
@@ -1120,26 +1125,38 @@ $('#mediaFileInput').addEventListener('change',async e=>{
       toast('Фотография добавлена в раздел');
     }
   } else if(kind==='wall-video'||kind==='wall-music'){
+    if(kind==='wall-music'){
+      musicUpload.kind=kind;musicUpload.file=f;
+      $('#musicDropText').textContent=f.name;
+      $('#musicDrop').classList.add('has-file');
+      const n=$('#musicNameInput');n.disabled=false;n.value=stripExt(f.name);
+      $('#musicDoneBtn').disabled=false;
+      $('#musicUploadModal').classList.add('open');
+      n.focus();n.select();
+      return;
+    }
     toast('Загружаю файл...');
     const url=await uploadSafe(f,extOf(f));if(!url)return;
-    wallAttach={type:kind==='wall-video'?'video':'music',src:url,name:f.name};showWallAttach();
+    wallAttach={type:'video',src:url,name:f.name};showWallAttach();
   } else if(kind==='music'||kind==='music-global'||kind==='videos'){
-    if(kind!=='music-global'&&!mediaCat)return;
+    if(kind!=='videos'&&kind!=='music-global'&&!mediaCat)return;
+    if(kind!=='videos'){
+      musicUpload.kind=kind;musicUpload.file=f;
+      $('#musicDropText').textContent=f.name;
+      $('#musicDrop').classList.add('has-file');
+      const n=$('#musicNameInput');n.disabled=false;n.value=stripExt(f.name);
+      $('#musicDoneBtn').disabled=false;
+      $('#musicUploadModal').classList.add('open');
+      n.focus();n.select();
+      return;
+    }
     toast('Загружаю файл...');
     const url=await uploadSafe(f,extOf(f));if(!url)return;
     const u=me();
-    if(kind==='music-global'){
-      gMusic.push({id:'g'+uid(),name:f.name,src:url,owner:session,ownerName:u.name});
-      saveAll();renderMusic();
-      toast('Трек добавлен в общий список — его увидят все');
-      return;
-    }
-    const key=kind==='videos'?'videos':'audio';
-    const item={id:(key==='audio'?'a':'v')+uid(),name:f.name,src:url};
-    u.media[key].push(item);
+    u.media.videos.push({id:'v'+uid(),name:f.name,src:url});
     saveAll();renderMusic();
     if(mediaCat)renderMedia();
-    toast(kind==='music'?'Аудиозапись добавлена в ваш плейлист':'Видео добавлено в раздел');
+    toast('Видео добавлено в раздел');
   }
 });
 
