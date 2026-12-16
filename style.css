@@ -358,6 +358,28 @@ body:not(.is-online) .header-shell{filter:drop-shadow(0 0 6px rgba(120,115,150,.
 .track-title{font-weight:600; font-size:14px}
 .track-artist{font-size:12px; color:var(--muted)}
 .track-len{margin-left:auto; font-size:12px; color:var(--muted)}
+.track-mid{flex:1; min-width:0}
+.t-bar{
+  height:5px; border-radius:3px; margin-top:7px;
+  background:rgba(127,127,160,.25); cursor:pointer; overflow:hidden; position:relative;
+  -webkit-tap-highlight-color:transparent;
+}
+body.light .t-bar{background:rgba(90,100,140,.22)}
+.t-fill{
+  height:100%; width:0%; border-radius:3px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  transition:width .2s linear;
+}
+.track.playing .t-fill{
+  background:var(--grad); background-size:300% 100%;
+  animation:gradShift 8s linear infinite;
+}
+.t-time{margin-top:4px; font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+.track-x{
+  flex-shrink:0; padding:6px; font-size:15px; color:var(--muted); border-radius:8px;
+  transition:color .2s, background .2s;
+}
+.track-x:hover{color:#ef4444; background:rgba(239,68,68,.12)}
 
 /* ============ ПРОФИЛЬ ============ */
 .profile-card{padding:0; overflow:hidden}
@@ -464,7 +486,6 @@ body:not(.is-online) .status-line{color:var(--off1)}
 .photo-tile:hover .tile-del,
 .media-photo-wrap:hover .tile-del{opacity:1}
 @media (hover:none){ .tile-del{opacity:1} } /* на телефоне крестик виден всегда */
-.mini-audio{width:100%; height:34px}
 .thought{margin-bottom:10px; font-size:14px; line-height:1.5}
 .settings-row{display:flex; gap:10px}
 
