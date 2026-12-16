@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Слово другу</title>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 
@@ -276,11 +276,16 @@
 </div>
 
 <div class="lightbox" id="lightbox">
-  <button class="lightbox-close" id="lightboxClose" title="Закрыть">✕</button>
-  <button class="lb-nav lb-prev" id="lbPrev" title="Предыдущее" hidden>‹</button>
-  <div class="lb-frame" id="lbFrame"><img id="lightboxImg" alt=""></div>
-  <div class="lb-counter" id="lbCounter"></div>
-  <button class="lb-nav lb-next" id="lbNext" title="Следующее" hidden>›</button>
+  <div class="lb-shell" id="lbShell">
+    <button class="lightbox-close" id="lightboxClose" title="Закрыть">✕</button>
+    <div class="lb-stage">
+      <button class="lb-nav lb-prev" id="lbPrev" title="Предыдущее" hidden>‹</button>
+      <div class="lb-frame" id="lbFrame"><div class="lb-media" id="lbMedia"></div></div>
+      <button class="lb-nav lb-next" id="lbNext" title="Следующее" hidden>›</button>
+      <div class="lb-counter" id="lbCounter"></div>
+    </div>
+    <aside class="lb-side" id="lbSide"></aside>
+  </div>
 </div>
 <input type="file" id="mediaFileInput" hidden>
 <div class="modal-overlay" id="confirmModal">
@@ -321,6 +326,6 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="script.js?v=18"></script>
+<script src="script.js?v=21"></script>
 </body>
 </html>

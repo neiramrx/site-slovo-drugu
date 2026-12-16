@@ -411,7 +411,7 @@ function postCard(p){
   let attHtml='';
   if(p.attach){
     if(p.attach.type==='photo'&&p.attach.src) attHtml='<img class="post-attach" src="'+p.attach.src+'" alt="" title="Нажмите, чтобы открыть">';
-    else if(p.attach.type==='video'&&p.attach.src) attHtml='<video controls class="post-attach-file" src="'+p.attach.src+'"></video>';
+    else if(p.attach.type==='video'&&p.attach.src) attHtml='<div class="video-wrap"><video controls class="post-attach-file" src="'+p.attach.src+'"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div>';
     else if(p.attach.type==='music'&&p.attach.src) attHtml='<audio controls class="post-attach-audio" src="'+p.attach.src+'"></audio>';
   }
   const mine=session&&p.authorId===session;
@@ -439,7 +439,9 @@ function postCard(p){
       '<div class="comment-input"><input type="text" placeholder="Ваш комментарий..."><button class="btn-primary" style="padding:7px 14px;font-size:13px">OK</button></div>'+
     '</div>';
   const pa=el.querySelector('.post-attach');
-  if(pa)pa.addEventListener('click',()=>openLightbox(pa.src));
+  if(pa)pa.addEventListener('click',()=>openGallery([pa.src],0,{post:p}));
+  const pv=el.querySelector('.video-expand');
+  if(pv)pv.addEventListener('click',()=>openVideo(p.attach.src,{post:p}));
   el.querySelector('[data-a=like]').addEventListener('click',()=>{
     if(!session){openAuth();return}
     const i=liked.indexOf(p.id);
@@ -793,7 +795,7 @@ function renderPhotos(){
     [...u.media.photos].reverse().forEach((f,i)=>{
       const t=document.createElement('div');t.className='photo-tile user-photo';t.style.backgroundImage='url('+f.src+')';
       t.innerHTML='<button class="tile-del" title="Удалить фото">✕</button>';
-      t.addEventListener('click',()=>openGallery(srcs,srcs.length-1-i));
+      t.addEventListener('click',()=>openGallery(srcs,srcs.length-1-i,{owner:u,label:'Фотография'}));
       t.querySelector('.tile-del').addEventListener('click',e=>{
         e.stopPropagation();
         askConfirm('Вы действительно хотите удалить?','Да',()=>purgeMedia('photos',f.id));
@@ -950,7 +952,7 @@ function renderProfile(){
       ['Образование',u.edu],['Работа',u.job],['Хобби',u.hobby],['Интересы',u.ints],['Цели',u.goals]];
     infoEl.innerHTML=rows.filter(r=>r[1]).map(r=>'<b>'+r[0]+':</b> '+escapeHTML(String(r[1]))).join('<br>')+
       '<br><b>О себе:</b> '+escapeHTML(u.bio||'нажмите «Редактировать» и расскажите о себе')+
-      '<br><b>Почта:</b> '+escapeHTML(u.email);
+      (self?'<br><b>Почта:</b> '+escapeHTML(u.email):'');
     $('#editProfileBtn').hidden=!self;$('#avatarAddBtn').hidden=!self;
     $('#mediaRow').hidden=!self;$('#wallAddBtn').hidden=!self;
     if(!self){closeMedia();closeWall();$('#profileEdit').hidden=true}
@@ -997,7 +999,7 @@ $('#saveProfileBtn').addEventListener('click',()=>{
   saveAll();updateHeader();renderProfile();
   $('#profileEdit').hidden=true;toast('Профиль сохранён');
 });
-$('#profileShell').addEventListener('click',()=>{const u=viewUserId?userById(viewUserId):me();if(u&&u.photo)openLightbox(u.photo)});
+$('#profileShell').addEventListener('click',()=>{const u=viewUserId?userById(viewUserId):me();if(u&&u.photo)openLightbox(u.photo,{owner:u,label:'Фотография профиля'})});
 
 /* ---------- ИМЯ ТРЕКА БЕЗ РАСШИРЕНИЯ ---------- */
 const stripExt=n=>{const s=String(n||'');const c=s.replace(/\.[a-z0-9]+$/i,'').trim();return c||s||'Трек'};
@@ -1289,7 +1291,7 @@ function renderMedia(){
   } else if(mediaCat==='videos'){
     body='<button class="btn-primary media-add" data-add="1">Добавить видео</button><div class="media-grid">'+
       (u.media.videos.length
-        ? u.media.videos.map(f=>'<div class="card" style="margin-bottom:0;padding:10px"><video controls src="'+f.src+'" class="media-file"></video><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:12px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHTML(f.name)+'</span><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="videos">✕</button></div></div>').join('')
+        ? u.media.videos.map(f=>'<div class="card" style="margin-bottom:0;padding:10px"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:12px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHTML(f.name)+'</span><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="videos">✕</button></div></div>').join('')
         : '<div class="empty" style="grid-column:1/-1">Пока нет видео — добавьте первое кнопкой выше</div>')+
       '</div>';
   } else {
@@ -1300,12 +1302,16 @@ function renderMedia(){
   }
   p.innerHTML=head+body;
   p.querySelectorAll('.mini-track').forEach(row=>bindPlayer(row,row.dataset.src));
+  p.querySelectorAll('.video-expand').forEach(b=>b.addEventListener('click',()=>{
+    const v=b.parentElement.querySelector('video');
+    if(v)openVideo(v.src,{owner:u,label:'Видео'});
+  }));
   p.querySelector('#mediaClose').addEventListener('click',closeMedia);
   p.querySelectorAll('.media-photo-wrap').forEach(w=>w.addEventListener('click',e=>{
     if(e.target.closest('.tile-del'))return;
     const pid=w.dataset.pid;
     const idx=u.media.photos.findIndex(x=>x.id===pid);
-    if(idx>=0)openGallery(u.media.photos.map(f=>f.src),idx);
+    if(idx>=0)openGallery(u.media.photos.map(f=>f.src),idx,{owner:u,label:'Фотография'});
   }));
   const add=p.querySelector('.media-add');if(add)add.addEventListener('click',()=>mediaFilePick(mediaCat));
   p.querySelectorAll('[data-del]').forEach(el=>el.addEventListener('click',()=>{
@@ -1444,49 +1450,154 @@ $('#confirmModal').addEventListener('click',e=>{
   if(e.target===$('#confirmModal')){$('#confirmModal').classList.remove('open');pendingConfirm=null}
 });
 
-/* ---------- ЛАЙТБОКС ---------- */
-let lbItems=[],lbIdx=0;
+/* ---------- ПРОСМОТРЩИК ФОТО/ВИДЕО: РАМКА КАК ВО ВКОНТАКТЕ ---------- */
+let lbItems=[],lbIdx=0,lbCtx=null,lbVideo=false,lbPh=null;
 function lbRender(){
   const it=lbItems[lbIdx];
-  const img=$('#lightboxImg'),fr=$('#lbFrame');
+  const wrap=$('#lbMedia'),fr=$('#lbFrame');
+  const oldV=wrap.querySelector('video');if(oldV){try{oldV.pause()}catch(e){}}
+  wrap.innerHTML='';
   fr.classList.remove('plain');
-  img.style.background='none';img.style.borderRadius='';img.style.width='';img.style.height='';
-  img.src=it||'';
-  fr.style.display=it?'flex':'none';
-  const multi=lbItems.length>1;
+  if(!it&&!lbPh){fr.style.display='none'}
+  else{
+    fr.style.display='flex';
+    if(lbPh){
+      fr.classList.add('plain');
+      const d=document.createElement('div');d.className='lb-ph';d.style.background=lbPh;
+      wrap.appendChild(d);lbPh=null;
+    }else if(lbVideo){
+      const v=document.createElement('video');
+      v.src=it;v.controls=true;v.autoplay=true;v.playsInline=true;v.className='lb-video';
+      wrap.appendChild(v);
+    }else{
+      const img=document.createElement('img');img.id='lightboxImg';img.src=it;img.alt='';
+      wrap.appendChild(img);
+    }
+  }
+  const multi=lbItems.length>1&&!lbVideo;
   $('#lbPrev').hidden=!multi;$('#lbNext').hidden=!multi;
   $('#lbCounter').textContent=multi?(lbIdx+1)+' / '+lbItems.length:'';
+  renderLbSide();
 }
-function openGallery(items,idx){
+function openGallery(items,idx,ctx){
   lbItems=(items||[]).filter(Boolean);
   lbIdx=Math.max(0,Math.min(idx||0,lbItems.length-1));
+  lbVideo=false;lbPh=null;lbCtx=ctx||null;
   lbRender();
   $('#lightbox').classList.add('open');
 }
-function openLightbox(src){if(!src)return;openGallery([src],0)}
+function openLightbox(src,ctx){if(!src)return;openGallery([src],0,ctx)}
+function openVideo(src,ctx){if(!src)return;lbItems=[src];lbIdx=0;lbVideo=true;lbPh=null;lbCtx=ctx||null;lbRender();$('#lightbox').classList.add('open')}
 function openPlaceholder(grad){
-  lbItems=[];lbIdx=0;
+  lbItems=[];lbIdx=0;lbVideo=false;lbCtx=null;lbPh=grad;
   $('#lbPrev').hidden=true;$('#lbNext').hidden=true;$('#lbCounter').textContent='';
-  const img=$('#lightboxImg'),fr=$('#lbFrame');
-  fr.classList.add('plain');fr.style.display='flex';
-  img.src='';img.style.background=grad;img.style.borderRadius='14px';
-  img.style.width='min(60vw,420px)';img.style.height='min(45vw,300px)';
+  lbRender();
   $('#lightbox').classList.add('open');
 }
 function closeLightbox(){
+  const wrap=$('#lbMedia');const v=wrap&&wrap.querySelector('video');
+  if(v){try{v.pause()}catch(e){}}
   $('#lightbox').classList.remove('open');
   const fr=$('#lbFrame');if(fr){fr.style.display='none';fr.classList.remove('plain')}
-  lbItems=[];lbIdx=0;
+  wrap.innerHTML='';
+  lbItems=[];lbIdx=0;lbCtx=null;lbVideo=false;lbPh=null;
 }
+/* Панель справа: автор записи, значки-действия и комментарии */
+function renderLbSide(){
+  const side=$('#lbSide');if(!side)return;
+  const ctx=lbCtx;
+  const p=(ctx&&ctx.post)?(posts.find(x=>x.id===ctx.post.id)||null):null;
+  if(!p){
+    const own=(ctx&&ctx.owner)||null;
+    side.innerHTML=(own
+      ?'<div class="lb-side-top">'+avStr(own,'post')+'<div><div class="lb-side-name">'+escapeHTML(own.name)+'</div><div class="lb-side-sub">'+escapeHTML(ctx.label||'Медиафайл')+'</div></div></div>'
+      :'')
+      +'<div class="lb-side-note">'+(lbItems.length>1?'Листайте стрелками ‹ › или клавишами ← → — всего файлов: '+lbItems.length:'Просмотр')+'</div>';
+    return;
+  }
+  const author=userById(p.authorId)||{name:'Неизвестный',color:'#666'};
+  const mine=session&&p.authorId===session;
+  const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
+  side.innerHTML=
+    '<div class="lb-side-top">'+avStr(author,'post')+
+      '<div><div class="lb-side-name">'+escapeHTML(author.name)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+    '</div>'+
+    (p.text?'<div class="lb-side-text">'+escapeHTML(p.text)+'</div>':'')+
+    '<div class="lb-actions">'+
+      '<button class="lb-act like'+(isLiked?' liked':'')+'" data-a="like">❤ <span>'+(p.likes||0)+'</span></button>'+
+      '<button class="lb-act" data-a="comment" title="Написать комментарий">💬 <span>'+(p.comments?p.comments.length:0)+'</span></button>'+
+      '<button class="lb-act'+(isRep?' liked':'')+'" data-a="repost" title="Поделиться">↪ <span>'+(p.reposts||0)+'</span></button>'+
+      '<button class="lb-act bm'+(isBm?' bm':'')+'" data-a="bm" title="В закладки">🔖</button>'+
+      (mine?'<button class="lb-act del" data-a="del" title="Удалить запись">🗑</button>':'')+
+    '</div>'+
+    '<div class="lb-comments">'+
+      ((p.comments||[]).length?'':'<div class="lb-no-comments">Оставьте первый комментарий</div>')+
+      (p.comments||[]).map(c=>{
+        const own=session&&c.uid===session;
+        return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+escapeHTML(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
+          (own?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
+        '</div>';
+      }).join('')+
+      '<div class="comment-input lb-comment-input"><input type="text" placeholder="Ваш комментарий..."><button class="btn-primary" style="padding:7px 14px;font-size:13px">OK</button></div>'+
+    '</div>';
+  const refresh=()=>{renderLbSide();renderFeed()};
+  side.querySelector('[data-a=like]').addEventListener('click',()=>{
+    if(!session){openAuth();return}
+    const i=liked.indexOf(p.id);
+    if(i<0){liked.push(p.id);siteMutate(s=>{const q=s.posts.find(x=>x.id===p.id);if(q)q.likes=(q.likes||0)+1;return s})}
+    else{liked.splice(i,1);siteMutate(s=>{const q=s.posts.find(x=>x.id===p.id);if(q)q.likes=Math.max(0,(q.likes||0)-1);return s})}
+    pushMy();refresh();renderBookmarks();
+  });
+  side.querySelector('[data-a=comment]').addEventListener('click',()=>{
+    const inp=side.querySelector('.lb-comment-input input');if(inp)inp.focus();
+  });
+  side.querySelector('[data-a=repost]').addEventListener('click',()=>openRepostModal(p));
+  side.querySelector('[data-a=bm]').addEventListener('click',()=>{
+    if(!session){openAuth();return}
+    const i=bookmarked.indexOf(p.id);
+    if(i<0){bookmarked.push(p.id);if(!bmUnread.includes(p.id))bmUnread.push(p.id);toast('Добавлено в закладки')}
+    else{bookmarked.splice(i,1);bmUnread=bmUnread.filter(x=>x!==p.id);toast('Убрано из закладок')}
+    pushMy();updateBadges();refresh();
+  });
+  const del=side.querySelector('[data-a=del]');
+  if(del)del.addEventListener('click',()=>{
+    askConfirm('Вы действительно хотите удалить эту запись?','Удалить',async()=>{
+      await siteMutate(s=>{s.posts=s.posts.filter(x=>x.id!==p.id);return s});
+      liked=liked.filter(id=>id!==p.id);bookmarked=bookmarked.filter(id=>id!==p.id);reposted=reposted.filter(id=>id!==p.id);
+      pushMy();refreshAll();updateBadges();toast('Запись удалена');
+      closeLightbox();
+    });
+  });
+  const ci=side.querySelector('.lb-comment-input');
+  const send=()=>{
+    const inp=ci.querySelector('input');const text=inp.value.trim();
+    if(!text)return;
+    if(!session){openAuth();toast('Войдите, чтобы комментировать');return}
+    const c={uid:session,name:me().name,text,time:Date.now()};
+    openComments.add(p.id);
+    mutatePost(p.id,q=>{(q.comments=q.comments||[]).push(c)}).then(ok=>{inp.value='';if(ok)renderLbSide()});
+  };
+  ci.querySelector('button').addEventListener('click',send);
+  ci.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+  attachEmoji(ci.querySelector('input'),ci,ci.querySelector('button'));
+  side.querySelectorAll('.c-del').forEach(btn=>btn.addEventListener('click',()=>{
+    const wrapc=btn.closest('.comment');const tm=+wrapc.dataset.ctime;
+    askConfirm('Удалить ваш комментарий?','Удалить',async()=>{
+      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>!(c.uid===session&&c.time===tm))});
+      if(ok){toast('Комментарий удалён');renderLbSide()}
+    });
+  }));
+}
+$('#lbMedia').addEventListener('click',e=>e.stopPropagation());
 $('#lightboxClose').addEventListener('click',e=>{e.stopPropagation();closeLightbox()});
 $('#lbPrev').addEventListener('click',e=>{e.stopPropagation();if(!lbItems.length)return;lbIdx=(lbIdx-1+lbItems.length)%lbItems.length;lbRender()});
 $('#lbNext').addEventListener('click',e=>{e.stopPropagation();if(!lbItems.length)return;lbIdx=(lbIdx+1)%lbItems.length;lbRender()});
-$('#lightboxImg').addEventListener('click',e=>e.stopPropagation());
 $('#lightbox').addEventListener('click',e=>{if(e.target===$('#lightbox'))closeLightbox()});
 document.addEventListener('keydown',e=>{
   if($('#lightbox').classList.contains('open')){
     if(e.key==='Escape'){closeLightbox();closeAllEmoji();return}
-    if(lbItems.length>1){
+    if(lbItems.length>1&&!lbVideo){
       if(e.key==='ArrowLeft'){lbIdx=(lbIdx-1+lbItems.length)%lbItems.length;lbRender()}
       if(e.key==='ArrowRight'){lbIdx=(lbIdx+1)%lbItems.length;lbRender()}
     }
