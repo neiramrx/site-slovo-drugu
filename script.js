@@ -616,7 +616,7 @@ function tickerRender(){
       ?{ico:'🔔',txt:'Подпишитесь на друзей и вступите в сообщества — их новости появятся в этой ленте'}
       :{ico:'🔔',txt:'Войдите на сайт — здесь будут новости ваших друзей и сообществ'}];
   }
-  const part=items.map(i=>'<span class="ticker-item"'+(i.pid?' data-pid="'+i.pid+'" data-owner="'+(i.owner||'')+'" title="Открыть новость"':'')+">'+i.ico+' <b>Новость:</b> '+escapeHTML(i.txt)+'</span><span class="ticker-item ticker-sep">•</span>').join('');
+  const part=items.map(i=>'<span class="ticker-item"'+(i.pid?' data-pid="'+i.pid+'" data-owner="'+(i.owner||'')+'" title="Открыть новость"':'')+'>'+i.ico+' <b>Новость:</b> '+escapeHTML(i.txt)+'</span><span class="ticker-item ticker-sep">•</span>').join('');
   t.innerHTML=part+part;
 }
 const tickerTrackEl=$('#tickerTrack');
