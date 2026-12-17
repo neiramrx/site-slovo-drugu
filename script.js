@@ -571,13 +571,59 @@ $$('.composer .chip').forEach(b=>b.addEventListener('click',()=>{
   else if(b.dataset.act!=='photo')toast('Раздел «'+({music:'🎵 Музыка',poll:'📊 Опрос'})[b.dataset.act]+'» скоро появится');
 }));
 
-/* ---------- БЕГУЩАЯ СТРОКА ---------- */
-const NEWS=['Иван собирает команду для настольных игр в субботу','В сообществе «Кинопятница» — голосование за фильм недели','Загрузите свой трек в разделе «Музыка» — его услышат все участники','Борис Крылов выложил серию рассветных фото','Открылся набор в волонтёрский клуб «Тёплые ладони»','Совет дня: звонок старому другу поднимает настроение сильнее, чем лайк'];
-function buildTicker(){
-  const t=$('#tickerTrack');t.innerHTML='';
-  const part=NEWS.map(n=>'<span class="ticker-item">⚡ <b>Новость:</b> '+n+'</span><span class="ticker-item ticker-sep">•</span>').join('');
+/* ---------- БЕГУЩАЯ СТРОКА: только друзья и сообщества ---------- */
+function attachNewsName(a){
+  return {photo:'новое фото',video:'новое видео',music:'новый трек'}[a&&a.type]||'новую публикацию';
+}
+function cutTxt(s,n){
+  s=(s||'').trim().replace(/\s+/g,' ');
+  return s.length>n?s.slice(0,n-1)+'…':s;
+}
+function tickerList(){
+  const items=[];
+  if(!session)return items;
+  const fresh=Date.now()-3*24*60*60*1000; /* свежесть: трое суток */
+  const commById={};comms.forEach(c=>commById[c.id]=c);
+  /* 1. Записи друзей из общей ленты */
+  posts.filter(p=>p.time>=fresh&&(!p.place||p.place==='feed')&&p.authorId!==session&&friends.includes(p.authorId))
+    .sort((a,b)=>b.time-a.time)
+    .forEach(p=>{
+      const u=userById(p.authorId);if(!u)return;
+      const txt=(p.text||'').trim()||(p.attach?attachNewsName(p.attach):'');
+      if(!txt)return;
+      items.push({time:p.time,ico:'⚡',txt:u.name+' · '+cutTxt(txt,70)});
+    });
+  /* 2. Новости сообществ, в которых вы участник: свежие записи их создателей */
+  (joined||[]).forEach(cid=>{
+    const cm=commById[cid];if(!cm)return;
+    posts.filter(p=>p.authorId===cm.ownerId&&p.time>=fresh)
+      .sort((a,b)=>b.time-a.time).slice(0,5)
+      .forEach(p=>{
+        const txt=(p.text||'').trim()||(p.attach?attachNewsName(p.attach):'');
+        if(!txt)return;
+        items.push({time:p.time,ico:'🏰',txt:'«'+cm.name+'» · '+cutTxt(txt,70)});
+      });
+  });
+  items.sort((a,b)=>b.time-a.time);
+  return items.slice(0,12);
+}
+function tickerRender(){
+  const t=$('#tickerTrack');if(!t)return;
+  let items=tickerList();
+  if(!items.length){
+    items=[session
+      ?{ico:'🔔',txt:'Подпишитесь на друзей и вступите в сообщества — их новости появятся в этой ленте'}
+      :{ico:'🔔',txt:'Войдите на сайт — здесь будут новости ваших друзей и сообществ'}];
+  }
+  const part=items.map(i=>'<span class="ticker-item">'+i.ico+' <b>Новость:</b> '+escapeHTML(i.txt)+'</span><span class="ticker-item ticker-sep">•</span>').join('');
   t.innerHTML=part+part;
 }
+let tickerSig='';
+function tickerSigCalc(){
+  return (session||'')+'|'+(friends||[]).join(',')+'|'+(joined||[]).join(',')+'|'+tickerList().map(i=>i.txt).join('¦');
+}
+function buildTicker(){tickerSig=tickerSigCalc();tickerRender()}
+function tickerCheck(){const s=tickerSigCalc();if(s!==tickerSig){tickerSig=s;tickerRender()}}
 
 /* ---------- НЕПРОЧИТАННОЕ И УВЕДОМЛЕНИЯ ---------- */
 function unreadIn(ch){
@@ -1273,7 +1319,7 @@ $$('[data-nav]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();if
 /* ---------- БЕЙДЖИ ---------- */
 function updateMsgBadge(){$('#msgBadge').textContent=unreadChatsCount()?unreadChatsCount():''}
 function updateBellBadge(){$('#bellBadge').textContent=(!notifSeen&&notifCount())?notifCount():''}
-function updateBadges(){
+function updateBadges(){tickerCheck();
   $('#bmBadge').textContent=bmUnread.length?bmUnread.length:'';
   $('#frBadge').textContent=requests.length?requests.length:'';
   updateMsgBadge();updateBellBadge();
