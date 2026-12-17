@@ -405,7 +405,7 @@ function markBookmarksRead(){if(bmUnread.length){bmUnread=[];pushMy();updateBadg
 
 /* ---------- КАРТОЧКА ЗАПИСИ ---------- */
 function postCard(p){
-  const el=document.createElement('div'); el.className='card post';
+  const el=document.createElement('div'); el.className='card post'; el.dataset.pid=p.id;
   const author=userById(p.authorId)||{name:'Неизвестный',color:'#666'};
   const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
   let attHtml='';
@@ -551,8 +551,9 @@ function refreshAll(){renderFeed();renderBookmarks();if($('#view-profile').class
 
 function renderFeed(){
   const c=$('#feedPosts');c.innerHTML='';
-  const list=[...posts].filter(p=>!p.place||p.place==='feed').sort((a,b)=>b.time-a.time);
-  if(!list.length){c.innerHTML='<div class="card empty">Пока тихо. Напишите первую новость — композер ждёт вас чуть ниже!</div>';updateBadges();return}
+  const joinedOwners=new Set(comms.filter(cm=>(joined||[]).includes(cm.id)).map(cm=>cm.ownerId));
+  const list=[...posts].filter(p=>(!p.place||p.place==='feed')&&(p.authorId===session||(!friends.includes(p.authorId)&&!joinedOwners.has(p.authorId)))).sort((a,b)=>b.time-a.time);
+  if(!list.length){c.innerHTML='<div class="card empty">Глобальная лента: здесь новости от людей и сообществ, на которые вы не подписаны. Новости ваших друзей и ваших сообществ — в бегущей строке сверху. Напишите свою новость — композер ждёт чуть ниже!</div>';updateBadges();return}
   list.forEach(p=>c.appendChild(postCard(p)));
   updateBadges();
 }
@@ -591,17 +592,17 @@ function tickerList(){
       const u=userById(p.authorId);if(!u)return;
       const txt=(p.text||'').trim()||(p.attach?attachNewsName(p.attach):'');
       if(!txt)return;
-      items.push({time:p.time,ico:'⚡',txt:u.name+' · '+cutTxt(txt,70)});
+      items.push({time:p.time,ico:'⚡',pid:p.id,owner:p.authorId,txt:u.name+' · '+cutTxt(txt,70)});
     });
   /* 2. Новости сообществ, в которых вы участник: свежие записи их создателей */
   (joined||[]).forEach(cid=>{
     const cm=commById[cid];if(!cm)return;
-    posts.filter(p=>p.authorId===cm.ownerId&&p.time>=fresh)
+    posts.filter(p=>p.authorId===cm.ownerId&&p.time>=fresh&&p.authorId!==session)
       .sort((a,b)=>b.time-a.time).slice(0,5)
       .forEach(p=>{
         const txt=(p.text||'').trim()||(p.attach?attachNewsName(p.attach):'');
         if(!txt)return;
-        items.push({time:p.time,ico:'🏰',txt:'«'+cm.name+'» · '+cutTxt(txt,70)});
+        items.push({time:p.time,ico:'🏰',pid:p.id,owner:cm.ownerId,txt:'«'+cm.name+'» · '+cutTxt(txt,70)});
       });
   });
   items.sort((a,b)=>b.time-a.time);
@@ -615,12 +616,32 @@ function tickerRender(){
       ?{ico:'🔔',txt:'Подпишитесь на друзей и вступите в сообщества — их новости появятся в этой ленте'}
       :{ico:'🔔',txt:'Войдите на сайт — здесь будут новости ваших друзей и сообществ'}];
   }
-  const part=items.map(i=>'<span class="ticker-item">'+i.ico+' <b>Новость:</b> '+escapeHTML(i.txt)+'</span><span class="ticker-item ticker-sep">•</span>').join('');
+  const part=items.map(i=>'<span class="ticker-item"'+(i.pid?' data-pid="'+i.pid+'" data-owner="'+(i.owner||'')+'" title="Открыть новость"':'')+">'+i.ico+' <b>Новость:</b> '+escapeHTML(i.txt)+'</span><span class="ticker-item ticker-sep">•</span>').join('');
   t.innerHTML=part+part;
+}
+const tickerTrackEl=$('#tickerTrack');
+if(tickerTrackEl){
+  tickerTrackEl.addEventListener('click',e=>{
+    const it=e.target.closest&&e.target.closest('.ticker-item');
+    if(!it||!it.dataset.pid)return;
+    openTickerNews(it.dataset.pid,it.dataset.owner);
+  });
+}
+function openTickerNews(pid,owner){
+  if(!session){openAuth();toast('Войдите, чтобы открывать новости');return}
+  if(owner)openUserProfile(owner);
+  setTimeout(()=>{
+    const el=document.querySelector('.post[data-pid="'+pid+'"]');
+    if(el){
+      el.scrollIntoView({behavior:'smooth',block:'center'});
+      el.classList.remove('post-flash');void el.offsetWidth;el.classList.add('post-flash');
+      setTimeout(()=>el.classList.remove('post-flash'),2400);
+    } else toast('Эта запись уже удалена или недоступна');
+  },150);
 }
 let tickerSig='';
 function tickerSigCalc(){
-  return (session||'')+'|'+(friends||[]).join(',')+'|'+(joined||[]).join(',')+'|'+tickerList().map(i=>i.txt).join('¦');
+  return (session||'')+'|'+(friends||[]).join(',')+'|'+(joined||[]).join(',')+'|'+tickerList().map(i=>i.txt+'@'+(i.pid||'')).join('¦');
 }
 function buildTicker(){tickerSig=tickerSigCalc();tickerRender()}
 function tickerCheck(){const s=tickerSigCalc();if(s!==tickerSig){tickerSig=s;tickerRender()}}

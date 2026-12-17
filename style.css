@@ -820,3 +820,11 @@ body.locked #authClose{display:none}
 .music-name-input:disabled{opacity:.55}
 .modal-actions{display:flex;gap:8px;margin-top:16px;justify-content:flex-end}
 .modal-actions .btn-primary:disabled{opacity:.55;cursor:not-allowed}
+/* === КЛИК ПО НОВОСТИ В БЕГУЩЕЙ СТРОКЕ === */
+.ticker-item[data-pid]{cursor:pointer; border-radius:8px; transition:color .2s}
+.ticker-item[data-pid]:hover{color:var(--accent2)}
+.ticker-item[data-pid]:hover b{background:none; -webkit-text-fill-color:var(--accent2); color:var(--accent2)}
+
+/* === ПОДСВЕТКА ЗАПИСИ ПОСЛЕ ПЕРЕХОДА ИЗ БЕГУЩЕЙ СТРОКИ === */
+@keyframes postFlash{0%,60%{box-shadow:0 0 0 2px var(--accent2), 0 0 18px rgba(59,130,246,.35); transform:scale(1.005)} 100%{box-shadow:none; transform:none}}
+.post.post-flash{animation:postFlash 2.4s ease-out}
