@@ -629,9 +629,14 @@ if(tickerTrackEl){
 }
 function openTickerNews(pid,owner){
   if(!session){openAuth();toast('Войдите, чтобы открывать новости');return}
-  if(owner)openUserProfile(owner);
+  if(owner)openUserProfile(+owner);
   setTimeout(()=>{
-    const el=document.querySelector('.post[data-pid="'+pid+'"]');
+    let el=document.querySelector('.post[data-pid="'+pid+'"]');
+    if(!el){
+      const p=posts.find(x=>String(x.id)===String(pid));
+      const wall=$('#profilePosts');
+      if(p&&wall){el=postCard(p);wall.insertBefore(el,wall.firstChild)}
+    }
     if(el){
       el.scrollIntoView({behavior:'smooth',block:'center'});
       el.classList.remove('post-flash');void el.offsetWidth;el.classList.add('post-flash');
