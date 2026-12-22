@@ -828,3 +828,12 @@ body.locked #authClose{display:none}
 /* === ПОДСВЕТКА ЗАПИСИ ПОСЛЕ ПЕРЕХОДА ИЗ БЕГУЩЕЙ СТРОКИ === */
 @keyframes postFlash{0%,60%{box-shadow:0 0 0 2px var(--accent2), 0 0 18px rgba(59,130,246,.35); transform:scale(1.005)} 100%{box-shadow:none; transform:none}}
 .post.post-flash{animation:postFlash 2.4s ease-out}
+
+/* Кликабельное слово «новостью» в бегущей строке */
+.ticker-link{cursor:pointer; text-decoration:underline; text-underline-offset:2px; color:var(--accent2); transition:color .2s}
+.ticker-link:hover{color:var(--accent)}
+
+/* Кнопки подписки в глобальной ленте */
+.sub-btn{color:var(--accent2); font-weight:600}
+.sub-btn:hover{color:var(--accent)}
+.sub-btn:disabled{opacity:.65; cursor:default}
