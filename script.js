@@ -14,7 +14,18 @@ let bmUnread=[],viewUserId=null;const openComments=new Set();let gMusic=[];
 const me=()=>users.find(u=>u.id===session)||null;
 const userById=id=>users.find(u=>u.id===id);
 function initials(n){return (n||'').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()}
-function ago(t){const d=Date.now()-t,m=Math.floor(d/60000);if(m<1)return 'только что';if(m<60)return m+' мин назад';const h=Math.floor(m/60);if(h<24)return h+' ч назад';return new Date(t).toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}
+function ago(t){
+  if(!t)return '';
+  const d=new Date(t),now=new Date();
+  const sameDay=(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();
+  const tm=d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  const yest=new Date(now);yest.setDate(yest.getDate()-1);
+  if(sameDay(d,now))return 'сегодня в '+tm;
+  if(sameDay(d,yest))return 'вчера в '+tm;
+  const md=d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
+  if(d.getFullYear()===now.getFullYear())return md+' в '+tm;
+  return d.toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'})+' в '+tm;
+}
 function escapeHTML(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function capWords(s){s=(s||'').trim().replace(/\s+/g,' ');return s?s.split(' ').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' '):''}
 function capFirst(s){s=(s||'').trim();return s?s.charAt(0).toUpperCase()+s.slice(1):''}
@@ -616,44 +627,64 @@ $$('.composer .chip').forEach(b=>b.addEventListener('click',()=>{
   else if(b.dataset.act!=='photo')toast('Раздел «'+({music:'🎵 Музыка',poll:'📊 Опрос'})[b.dataset.act]+'» скоро появится');
 }));
 
-/* ---------- БЕГУЩАЯ СТРОКА: только друзья и сообщества ---------- */
-function attachNewsName(a){
-  return {photo:'новое фото',video:'новое видео',music:'новый трек'}[a&&a.type]||'новую публикацию';
-}
-function cutTxt(s,n){
-  s=(s||'').trim().replace(/\s+/g,' ');
-  return s.length>n?s.slice(0,n-1)+'…':s;
-}
-/* ---------- БЕГУЩАЯ СТРОКА: друзья и подписки ---------- */
-function attachNewsName(a){
-  return {photo:'новое фото',video:'новое видео',music:'новый трек'}[a&&a.type]||'новую публикацию';
-}
+/* ---------- БЕГУЩАЯ СТРОКА: друзья и сообщества ---------- */
+function genderVerb(u,act){const g=((u&&u.gender)||'').toLowerCase();return act+(g.indexOf('жен')===0?'а':'')}
+function newsKind(p){const t=p.attach&&p.attach.type;
+  if(t==='photo')return {label:'фотографию',ico:'📷'};
+  if(t==='video')return {label:'видео',ico:'🎬'};
+  if(t==='music')return {label:'музыку',ico:'🎵'};
+  return {label:'мыслью',ico:'💭'};}
+function catKind(cat){return {photos:{label:'фотографию',ico:'📷'},videos:{label:'видео',ico:'🎬'},music:{label:'музыку',ico:'🎵'},thoughts:{label:'мысль',ico:'💭'}}[cat]||null}
 function tickerList(){
   const items=[];const seen={};
   if(!session)return items;
   const fresh=Date.now()-3*24*60*60*1000; /* свежесть: трое суток */
   const commById={};comms.forEach(c=>commById[c.id]=c);
-  /* 1. Друзья: их записи и со стены, и из общей ленты */
-  posts.filter(p=>p.time>=fresh&&p.authorId!==session&&friends.includes(p.authorId)&&(p.place==='wall'||!p.place||p.place==='feed'))
-    .sort((a,b)=>b.time-a.time)
+  /* 1. Друзья: записи только со стены */
+  posts.filter(p=>p.time>=fresh&&p.authorId!==session&&friends.includes(p.authorId)&&p.place==='wall')
     .forEach(p=>{
       if(seen[p.id])return;
-      const u=userById(p.authorId);if(!u)return;
       if(!((p.text||'').trim()||p.attach))return;
       seen[p.id]=1;
-      items.push({time:p.time,ico:'⚡',pid:p.id,owner:p.authorId,type:'friend',name:u.name});
+      items.push({time:p.time,pid:p.id,owner:p.authorId,type:'friend',name:(userById(p.authorId)||{}).name,kind:'wall',post:p});
     });
-  /* 2. Сообщества, в которых вы участник: свежие записи их администраторов (стена и лента) */
+  /* 2. Друзья: контент из разделов профиля (фото/видео/музыка с датой загрузки, мысли) */
+  friends.forEach(fid=>{
+    const u=userById(fid);if(!u||!u.media)return;
+    ['photos','videos','music'].forEach(cat=>{
+      (u.media[cat]||[]).forEach(f=>{
+        const t=f.when||0;
+        if(t>=fresh&&!seen[cat+f.id]){seen[cat+f.id]=1;items.push({time:t,go:'profile',owner:fid,type:'friend',name:u.name,kind:cat})}
+      });
+    });
+    (u.media.thoughts||[]).forEach(t=>{
+      const k='th'+t.time+t.text;
+      if(t.time>=fresh&&!seen[k]){seen[k]=1;items.push({time:t.time,go:'profile',owner:fid,type:'friend',name:u.name,kind:'thoughts'})}
+    });
+  });
+  /* 3. Сообщества, в которых вы участник: свежее от их администраторов */
   (joined||[]).forEach(cid=>{
     const cm=commById[cid];if(!cm)return;
-    posts.filter(p=>p.authorId===cm.ownerId&&p.time>=fresh&&p.authorId!==session)
-      .sort((a,b)=>b.time-a.time).slice(0,5)
+    posts.filter(p=>p.authorId===cm.ownerId&&p.time>=fresh&&p.authorId!==session&&p.place==='wall')
       .forEach(p=>{
         if(seen[p.id])return;
         if(!((p.text||'').trim()||p.attach))return;
         seen[p.id]=1;
-        items.push({time:p.time,ico:'🏰',pid:p.id,owner:cm.ownerId,type:'comm',name:cm.name});
+        items.push({time:p.time,pid:p.id,owner:cm.ownerId,type:'comm',name:cm.name,kind:'wall',post:p});
       });
+    const au=userById(cm.ownerId);
+    if(au&&au.media){
+      ['photos','videos','music'].forEach(cat=>{
+        (au.media[cat]||[]).forEach(f=>{
+          const t=f.when||0;
+          if(t>=fresh&&!seen['c'+cat+f.id]){seen['c'+cat+f.id]=1;items.push({time:t,go:'profile',owner:cm.ownerId,type:'comm',name:cm.name,kind:cat})}
+        });
+      });
+      (au.media.thoughts||[]).forEach(t=>{
+        const k='ct'+t.time+t.text;
+        if(t.time>=fresh&&!seen[k]){seen[k]=1;items.push({time:t.time,go:'profile',owner:cm.ownerId,type:'comm',name:cm.name,kind:'thoughts'})}
+      });
+    }
   });
   items.sort((a,b)=>b.time-a.time);
   return items.slice(0,12);
@@ -667,11 +698,22 @@ function tickerRender(){
       :{ico:'🔔',txt:'Войдите на сайт — здесь будут новости ваших друзей и сообществ'}];
   }
   const part=items.map(i=>{
-    if(!i.pid)return '<span class="ticker-item">'+i.ico+' <b>Новость:</b> '+escapeHTML(i.txt)+'</span><span class="ticker-item ticker-sep">•</span>';
-    const who=i.type==='friend'
-      ?'Ваш друг <b>'+escapeHTML(i.name)+'</b> поделился '
-      :'Сообщество «'+escapeHTML(i.name)+'» поделилось ';
-    return '<span class="ticker-item">'+i.ico+' '+who+'<span class="ticker-link" data-pid="'+i.pid+'" data-owner="'+(i.owner||'')+'" title="Открыть новость">новостью</span></span><span class="ticker-item ticker-sep">•</span>';
+    if(!i.pid&&!i.go)return '<span class="ticker-item">'+i.ico+' <b>Новость:</b> '+escapeHTML(i.txt)+'</span><span class="ticker-item ticker-sep">•</span>';
+    const isFriend=i.type==='friend';
+    const author=isFriend?userById(i.owner):null;
+    const dateHtml=' <span class="ticker-date">('+ago(i.time)+')</span>';
+    if(i.kind==='wall'){
+      const k=newsKind(i.post);
+      const who=isFriend
+        ?'Ваш друг <b>'+escapeHTML(i.name||'')+'</b> '+genderVerb(author,'выложил')+' '
+        :'Сообщество «'+escapeHTML(i.name||'')+'» выложило ';
+      return '<span class="ticker-item">'+k.ico+' '+who+'<span class="ticker-link" data-pid="'+i.pid+'" data-owner="'+(i.owner||'')+'" title="Открыть новость">'+k.label+'</span>'+dateHtml+'</span><span class="ticker-item ticker-sep">•</span>';
+    }
+    const k=catKind(i.kind);if(!k)return '';
+    const who=isFriend
+      ?'Ваш друг <b>'+escapeHTML(i.name||'')+'</b> '+genderVerb(author,'выложил')+' в своём профиле '
+      :'Сообщество «'+escapeHTML(i.name||'')+'» выложило в своём профиле ';
+    return '<span class="ticker-item">'+k.ico+' '+who+'<span class="ticker-link" data-go="profile" data-owner="'+(i.owner||'')+'" title="Открыть профиль">'+k.label+'</span>'+dateHtml+'</span><span class="ticker-item ticker-sep">•</span>';
   }).join('');
   t.innerHTML=part+part;
 }
@@ -679,7 +721,9 @@ const tickerTrackEl=$('#tickerTrack');
 if(tickerTrackEl){
   tickerTrackEl.addEventListener('click',e=>{
     const ln=e.target.closest&&e.target.closest('.ticker-link');
-    if(!ln||!ln.dataset.pid)return;
+    if(!ln)return;
+    if(ln.dataset.go==='profile'&&ln.dataset.owner){if(session)openUserProfile(+ln.dataset.owner);else openAuth();return}
+    if(!ln.dataset.pid)return;
     openTickerNews(ln.dataset.pid,ln.dataset.owner);
   });
 }
@@ -704,7 +748,7 @@ function openTickerNews(pid,owner){
 }
 let tickerSig='';
 function tickerSigCalc(){
-  return (session||'')+'|'+(friends||[]).join(',')+'|'+(joined||[]).join(',')+'|'+tickerList().map(i=>i.txt+'@'+(i.pid||'')).join('¦');
+  return (session||'')+'|'+(friends||[]).join(',')+'|'+(joined||[]).join(',')+'|'+tickerList().map(i=>(i.pid||i.go+'-'+i.owner+'-'+i.kind)+'@'+i.time).join('¦');
 }
 function buildTicker(){tickerSig=tickerSigCalc();tickerRender()}
 function tickerCheck(){const s=tickerSigCalc();if(s!==tickerSig){tickerSig=s;tickerRender()}}
@@ -743,7 +787,7 @@ function renderMessenger(){
     d.className='dialog'+(currentChat===ch.key?' sel':'');
     const un=unreadIn(ch);
     d.innerHTML=avStr(u,'msg')+
-      '<div><div class="dialog-name">'+escapeHTML(u.name)+'</div><div class="dialog-last">'+(last?escapeHTML(last.text):'Нет сообщений')+'</div></div>'+
+      '<div><div class="dialog-name">'+escapeHTML(u.name)+'</div><div class="dialog-last">'+(last?escapeHTML(last.text):'Нет сообщений')+'</div>'+(last&&last.time?'<span class="dialog-time">'+ago(last.time)+'</span>':'')+'</div>'+
       (un?'<span class="dialog-unread">'+un+'</span>':'');
     d.addEventListener('click',()=>{currentChat=ch.key;renderMessenger()});
     dl.appendChild(d);
@@ -759,7 +803,7 @@ function renderMessenger(){
     const mine=m.from===session;
     const b=document.createElement('div');
     b.className='bubble '+(mine?'me':'them');
-    b.innerHTML='<div class="msg-text">'+escapeHTML(m.text)+'</div>'+(m.edited?'<span class="msg-edited">изменено</span>':'');
+    b.innerHTML='<div class="msg-text">'+escapeHTML(m.text)+'</div>'+(m.time?'<span class="msg-time">'+ago(m.time)+'</span>':'')+(m.edited?'<span class="msg-edited">изменено</span>':'');
     if(mine){
       const acts=document.createElement('div');acts.className='msg-actions';
       acts.innerHTML='<button class="m-act" title="Редактировать">✏️</button><button class="m-act" title="Удалить">🗑</button>';
@@ -924,7 +968,7 @@ function renderPhotos(){
     const srcs=u.media.photos.map(f=>f.src);
     [...u.media.photos].reverse().forEach((f,i)=>{
       const t=document.createElement('div');t.className='photo-tile user-photo';t.style.backgroundImage='url('+f.src+')';
-      t.innerHTML='<button class="tile-del" title="Удалить фото">✕</button>';
+      t.innerHTML='<button class="tile-del" title="Удалить фото">✕</button>'+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'');
       t.addEventListener('click',()=>openGallery(srcs,srcs.length-1-i,{owner:u,label:'Фотография'}));
       t.querySelector('.tile-del').addEventListener('click',e=>{
         e.stopPropagation();
@@ -1030,7 +1074,7 @@ function renderMusic(){
       ? '<button class="track-x" title="Удалить трек отовсюду">✕</button>'
       : '';
     row.innerHTML='<button class="play-btn">▶</button>'+
-      '<div class="track-mid"><div class="track-title">'+escapeHTML(tr.name||'Трек')+'</div><div class="track-artist">'+escapeHTML(tr.ownerName||'')+'</div>'+
+      '<div class="track-mid"><div class="track-title">'+escapeHTML(tr.name||'Трек')+'</div><div class="track-artist">'+escapeHTML(tr.ownerName||'')+(tr.when?' · '+ago(tr.when):'')+'</div>'+
       '<div class="t-bar"><div class="t-fill"></div></div>'+
       '<div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+addHtml+delHtml;
     bindPlayer(row,tr.src,tr.name||'Трек');
@@ -1039,7 +1083,7 @@ function renderMusic(){
       if(!session){openAuth();return}
       const m=me();if(!m)return;
       if(m.media.audio.some(x=>sameUrl(x.src,tr.src))){toast('Этот трек уже в вашем плейлисте');return}
-      m.media.audio.push({id:'a'+uid(),name:tr.name,src:tr.src});
+      m.media.audio.push({id:'a'+uid(),name:tr.name,src:tr.src,when:Date.now()});
       saveAll();
       addBtn.textContent='✓ В плейлисте';addBtn.classList.add('in-list');addBtn.title='Уже в вашем плейлисте';
       if(mediaCat==='music')renderMedia();
@@ -1199,13 +1243,13 @@ $('#musicDoneBtn').addEventListener('click',async()=>{
     closeMusicUpload();
   }else{
     if(kind==='music-global'){
-      gMusic.push({id:'g'+uid(),name:name,src:url,owner:session,ownerName:u.name});
+      gMusic.push({id:'g'+uid(),name:name,src:url,owner:session,ownerName:u.name,when:Date.now()});
       saveAll();renderMusic();
       toast('Трек добавлен в общий список — его увидят все');
       closeMusicUpload();
       return;
     }
-    u.media.audio.push({id:'a'+uid(),name:name,src:url});
+    u.media.audio.push({id:'a'+uid(),name:name,src:url,when:Date.now()});
     saveAll();renderMusic();
     if(mediaCat==='music')renderMedia();
     if($('#view-profile').classList.contains('active'))renderProfile();
@@ -1241,7 +1285,7 @@ $('#mediaFileInput').addEventListener('change',async e=>{
     const url=await uploadSafe(blob,'.jpg');if(!url)return;
     if(kind==='photo'){
       const u=me();u.photo=url;
-      if(!u.media.photos.some(x=>x.src===url))u.media.photos.push({id:'p'+uid(),src:url});
+      if(!u.media.photos.some(x=>x.src===url))u.media.photos.push({id:'p'+uid(),src:url,when:Date.now()});
       saveAll();updateHeader();renderProfile();
       if($('#view-photos').classList.contains('active'))renderPhotos();
       if(mediaCat==='photos')renderMedia();
@@ -1249,7 +1293,7 @@ $('#mediaFileInput').addEventListener('change',async e=>{
     } else if(kind==='wall-photo'){
       wallAttach={type:'photo',src:url,name:f.name};showWallAttach();
     } else {
-      const u=me();u.media.photos.push({id:'p'+uid(),src:url});
+      const u=me();u.media.photos.push({id:'p'+uid(),src:url,when:Date.now()});
       saveAll();renderMedia();renderPhotos();
       if($('#view-profile').classList.contains('active'))renderProfile();
       toast('Фотография добавлена в раздел');
@@ -1283,7 +1327,7 @@ $('#mediaFileInput').addEventListener('change',async e=>{
     toast('Загружаю файл...');
     const url=await uploadSafe(f,extOf(f));if(!url)return;
     const u=me();
-    u.media.videos.push({id:'v'+uid(),name:f.name,src:url});
+    u.media.videos.push({id:'v'+uid(),name:f.name,src:url,when:Date.now()});
     saveAll();renderMusic();
     if(mediaCat)renderMedia();
     toast('Видео добавлено в раздел');
@@ -1426,19 +1470,19 @@ function renderMedia(){
   if(mediaCat==='photos'){
     body='<button class="btn-primary media-add" data-add="1">Добавить фото</button><div class="media-grid">'+
       (u.media.photos.length
-        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div><button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button></div>').join('')
+        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div><button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button>'+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'')+'</div>').join('')
         : '<div class="empty" style="grid-column:1/-1">Пока нет фотографий — добавьте первую кнопкой выше</div>')+
       '</div>';
   } else if(mediaCat==='music'){
     body='<button class="btn-primary media-add" data-add="1">Добавить аудио</button><div class="list">'+
       (u.media.audio.length
-        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(f.name)+'</div><div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button></div>').join('')
+        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(f.name)+'</div>'+(f.when?'<div class="media-when">'+ago(f.when)+'</div>':'')+'<div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button></div>').join('')
         : '<div class="empty">Пока нет аудиозаписей — добавьте первую кнопкой выше</div>')+
       '</div>';
   } else if(mediaCat==='videos'){
     body='<button class="btn-primary media-add" data-add="1">Добавить видео</button><div class="media-grid">'+
       (u.media.videos.length
-        ? u.media.videos.map(f=>'<div class="card" style="margin-bottom:0;padding:10px"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:12px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHTML(f.name)+'</span><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="videos">✕</button></div></div>').join('')
+        ? u.media.videos.map(f=>'<div class="card" style="margin-bottom:0;padding:10px"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:12px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when" style="margin:0">'+ago(f.when)+'</span>':'')+'<button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="videos">✕</button></div></div>').join('')
         : '<div class="empty" style="grid-column:1/-1">Пока нет видео — добавьте первое кнопкой выше</div>')+
       '</div>';
   } else {

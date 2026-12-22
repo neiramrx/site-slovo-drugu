@@ -837,3 +837,24 @@ body.locked #authClose{display:none}
 .sub-btn{color:var(--accent2); font-weight:600}
 .sub-btn:hover{color:var(--accent)}
 .sub-btn:disabled{opacity:.65; cursor:default}
+
+
+/* ============ ДОПОЛНЕНИЕ: даты и время (v=35) ============ */
+
+/* Время у сообщений в чатах */
+.msg-time{display:block; font-size:11px; color:var(--muted); margin-top:4px; text-align:right}
+.them .msg-time{text-align:left}
+
+/* Время последнего сообщения в списке диалогов */
+.dialog-time{display:block; font-size:11px; color:var(--muted); margin-top:2px}
+
+/* Дата у медиа в разделах профиля (видео, музыка) */
+.media-when{font-size:11px; color:var(--muted); margin-top:4px}
+
+/* Дата на плитке фотографии */
+.photo-tile{position:relative} /* чтобы метка позиционировалась внутри плитки */
+.tile-when{position:absolute; left:6px; bottom:6px; font-size:11px; color:#fff;
+  background:rgba(0,0,0,.45); padding:2px 7px; border-radius:8px; pointer-events:none}
+
+/* Дата и время у новости в бегущей строке */
+.ticker-date{color:var(--muted); font-size:12px; margin-left:6px; white-space:nowrap}
