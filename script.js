@@ -398,7 +398,7 @@ function openUserProfile(id){
 document.addEventListener('click',e=>{
   const av=e.target.closest&&e.target.closest('.avatar-ph[data-uid]');
   if(!av)return;
-  if(av.closest('#profileShell')||av.closest('#repostDrawer'))return;
+  if(av.closest('#profileShell')||av.closest('#repostDrawer')||av.closest('#headerUser'))return;
   e.preventDefault();e.stopPropagation();
   openUserProfile(+av.dataset.uid);
 },true);
@@ -1357,7 +1357,7 @@ $$('#userMenu a').forEach(a=>a.addEventListener('click',e=>{
   const act=a.dataset.act;$('#userMenu').classList.remove('open');
   if(act==='myPage')showView('profile');
   if(act==='settings')showView('settings');
-  if(act==='logout'){if(session)logout();else openAuth()}
+  if(act==='logout'){if(session)askConfirm('Вы хотите выйти из своей учётной записи?','Да',logout);else openAuth()}
 }));
 
 /* ---------- КОЛОКОЛЬЧИК ---------- */
