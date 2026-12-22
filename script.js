@@ -3,8 +3,8 @@ const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
 
 /* ===== ВСТАВЬТЕ СВОИ ДАННЫЕ (Project Settings → API) ===== */
-const SB_URL='https://omjkhmjxafvrxovmwtou.supabase.co';
-const SB_KEY='sb_publishable_7wvPTOoD5s5rSVEeUfC3oQ_KqLNkZeO';
+const SB_URL='https://fb4b8b460a576b871335653c3011530a.supa.tatnet.cloud';
+const SB_KEY='sb_publishable_utu0GyUKCSBBCbAFfWLixPI3aFwx';
 
 const PALETTE=['#8b5cf6','#3b82f6','#22c55e','#f59e0b','#ec4899','#06b6d4'];
 let sb=null, cloudOK=false;
