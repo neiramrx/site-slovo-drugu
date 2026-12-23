@@ -2256,3 +2256,166 @@ async function bootCloud(){
   bootCloud();
   setInterval(syncTick,4000);
 })();
+
+/* ===== ПРОСМОТРЩИК v42: медиа-комментарии + строка ввода внизу рамки ===== */
+let mcommsCache={},mcommsLoaded=false,mcommsLoading=null;
+function mcommsFor(url){return mcommsCache[url]||[]}
+function ensureMcomms(){
+  if(mcommsLoaded)return;
+  if(!mcommsLoading){
+    mcommsLoading=(async()=>{
+      try{mcommsCache=(await kvGet('mcomms'))||{}}catch(e){mcommsCache={}}
+      mcommsLoaded=true;
+      if($('#lightbox').classList.contains('open'))renderLbSide();
+    })();
+  }
+}
+async function saveMcomms(){
+  try{await kvSet('mcomms',mcommsCache)}
+  catch(e){toast('Нет связи с базой — изменения не сохранились')}
+}
+(function ensureLbInputBar(){
+  const fr=document.getElementById('lbFrame');if(!fr)return;
+  if(!document.getElementById('lbInputBar')){
+    const bar=document.createElement('div');bar.id='lbInputBar';bar.style.display='none';
+    fr.appendChild(bar);
+  }
+})();
+function renderLbInputBar(){
+  const bar=document.getElementById('lbInputBar');if(!bar)return;
+  const ctx=lbCtx;
+  const p=(ctx&&ctx.post)?(posts.find(x=>x.id===ctx.post.id)||null):null;
+  const it=lbItems[lbIdx];
+  const mUrl=(!p&&typeof it==='string')?it:null;
+  if(!p&&!mUrl){bar.style.display='none';return}
+  bar.style.display='flex';
+  bar.innerHTML='<input type="text" placeholder="Написать комментарий..." autocomplete="off">'
+    +'<button class="lb-emoji" title="Эмодзи">🙂</button>'
+    +'<button class="lb-send" title="Отправить">➤</button>';
+  const inp=bar.querySelector('input');
+  const send=()=>{
+    const text=inp.value.trim();if(!text)return;
+    if(!session){openAuth();toast('Войдите, чтобы комментировать');return}
+    const c={uid:session,name:(me()?me().name:'Гость'),text,time:Date.now()};
+    if(p){
+      openComments.add(p.id);
+      mutatePost(p.id,q=>{(q.comments=q.comments||[]).push(c)}).then(ok=>{
+        if(ok){inp.value='';renderLbSide()}
+      });
+    }else{
+      (mcommsCache[mUrl]=mcommsCache[mUrl]||[]).push(c);
+      inp.value='';renderLbSide();
+      saveMcomms();
+    }
+  };
+  bar.querySelector('.lb-send').addEventListener('click',send);
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter')send();e.stopPropagation()});
+  attachEmoji(inp,bar,bar.querySelector('.lb-emoji'));
+}
+function renderLbSide(){
+  ensureMcomms();
+  renderLbInputBar();
+  const side=$('#lbSide');if(!side)return;
+  const ctx=lbCtx;
+  const p=(ctx&&ctx.post)?(posts.find(x=>x.id===ctx.post.id)||null):null;
+  const it=lbItems[lbIdx];
+  const mUrl=(!p&&typeof it==='string')?it:null;
+  if(!p){
+    const own=(ctx&&ctx.owner)||null;
+    const mcs=mUrl?mcommsFor(mUrl):[];
+    side.innerHTML=(own
+      ?'<div class="lb-side-top">'+avStr(own,'post')+'<div><div class="lb-side-name">'+escapeHTML(own.name)+'</div><div class="lb-side-sub">'+escapeHTML(ctx.label||'Медиафайл')+'</div></div></div>'
+      :'')
+      +'<div class="lb-side-note">'+(lbItems.length>1?'Листайте стрелками ‹ › или клавишами ← → — всего файлов: '+lbItems.length:'Просмотр')+'</div>'
+      +'<div class="lb-comments">'
+      +(mcs.length?'':'<div class="lb-no-comments">'+(mUrl?'Оставьте первый комментарий':'')+'</div>')
+      +mcs.map(c=>{
+        const own=session&&c.uid===session;
+        return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid)||{name:'Гость',color:'#666'},'cmt')
+          +'<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'
+          +(own?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')
+          +'</div>';
+      }).join('')
+      +'</div>';
+    side.querySelectorAll('.c-del').forEach(btn=>btn.addEventListener('click',()=>{
+      const wrapc=btn.closest('.comment');const tm=+wrapc.dataset.ctime;
+      askConfirm('Удалить ваш комментарий?','Удалить',()=>{
+        mcommsCache[mUrl]=mcommsCache[mUrl].filter(c=>!(c.uid===session&&c.time===tm));
+        saveMcomms();renderLbSide();toast('Комментарий удалён');
+      });
+    }));
+    return;
+  }
+  const author=userById(p.authorId)||{name:'Неизвестный',color:'#666'};
+  const mine=session&&p.authorId===session;
+  const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
+  side.innerHTML=
+    '<div class="lb-side-top">'+avStr(author,'post')+
+      '<div><div class="lb-side-name">'+escapeHTML(author.name)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+    '</div>'+
+    (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
+    (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
+    '<div class="lb-actions">'+
+      '<button class="lb-act like'+(isLiked?' liked':'')+'" data-a="like">❤ <span>'+(p.likes||0)+'</span></button>'+
+      '<button class="lb-act" data-a="comment" title="Написать комментарий">💬 <span>'+(p.comments?p.comments.length:0)+'</span></button>'+
+      '<button class="lb-act'+(isRep?' liked':'')+'" data-a="repost" title="Поделиться">↪ <span>'+(p.reposts||0)+'</span></button>'+
+      '<button class="lb-act bm'+(isBm?' bm':'')+'" data-a="bm" title="В закладки">🔖</button>'+
+      (mine?'<button class="lb-act del" data-a="del" title="Удалить запись">🗑</button>':'')+
+    '</div>'+
+    '<div class="lb-comments">'+
+      ((p.comments||[]).length?'':'<div class="lb-no-comments">Оставьте первый комментарий</div>')+
+      (p.comments||[]).map(c=>{
+        const own=session&&c.uid===session;
+        return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
+          (own?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
+        '</div>';
+      }).join('')+
+    '</div>';
+  enhanceLinkCards(side);
+  const refresh=()=>{renderLbSide();renderFeed()};
+  side.querySelector('[data-a=like]').addEventListener('click',()=>{
+    if(!session){openAuth();return}
+    const i=liked.indexOf(p.id);
+    if(i<0){liked.push(p.id);siteMutate(s=>{const q=s.posts.find(x=>x.id===p.id);if(q)q.likes=(q.likes||0)+1;return s})}
+    else{liked.splice(i,1);siteMutate(s=>{const q=s.posts.find(x=>x.id===p.id);if(q)q.likes=Math.max(0,(q.likes||0)-1);return s})}
+    pushMy();refresh();renderBookmarks();
+  });
+  side.querySelector('[data-a=comment]').addEventListener('click',()=>{
+    const bar=document.getElementById('lbInputBar');
+    const inp=bar&&bar.querySelector('input');if(inp)inp.focus();
+  });
+  side.querySelector('[data-a=repost]').addEventListener('click',()=>openRepostModal(p));
+  side.querySelector('[data-a=bm]').addEventListener('click',()=>{
+    if(!session){openAuth();return}
+    const i=bookmarked.indexOf(p.id);
+    if(i<0){bookmarked.push(p.id);if(!bmUnread.includes(p.id))bmUnread.push(p.id);toast('Добавлено в закладки')}
+    else{bookmarked.splice(i,1);bmUnread=bmUnread.filter(x=>x!==p.id);toast('Убрано из закладок')}
+    pushMy();updateBadges();refresh();
+  });
+  const del=side.querySelector('[data-a=del]');
+  if(del)del.addEventListener('click',()=>{
+    askConfirm('Вы действительно хотите удалить эту запись?','Удалить',async()=>{
+      await siteMutate(s=>{s.posts=s.posts.filter(x=>x.id!==p.id);return s});
+      liked=liked.filter(id=>id!==p.id);bookmarked=bookmarked.filter(id=>id!==p.id);reposted=reposted.filter(id=>id!==p.id);
+      pushMy();refreshAll();updateBadges();toast('Запись удалена');
+      closeLightbox();
+    });
+  });
+  side.querySelectorAll('.c-del').forEach(btn=>btn.addEventListener('click',()=>{
+    const wrapc=btn.closest('.comment');const tm=+wrapc.dataset.ctime;
+    askConfirm('Удалить ваш комментарий?','Удалить',async()=>{
+      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>!(c.uid===session&&c.time===tm))});
+      if(ok){toast('Комментарий удалён');renderLbSide()}
+    });
+  }));
+}
+/* Пока печатаете в строке комментария — стрелки и Escape не уводят со страницы */
+document.addEventListener('keydown',e=>{
+  if(!$('#lightbox').classList.contains('open'))return;
+  const tag=(e.target.tagName||'').toUpperCase();
+  if(tag==='INPUT'||tag==='TEXTAREA'){
+    if(e.key==='Escape'){e.stopPropagation();e.target.blur()}
+    else{e.stopPropagation();e.stopImmediatePropagation()}
+  }
+},true);

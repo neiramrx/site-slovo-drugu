@@ -908,3 +908,47 @@ body.locked #authClose{display:none}
 #lightbox #lbPrev{left:12px}
 #lightbox #lbNext{right:12px}
 #lightbox #lbCounter{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:5}
+
+/* ===== ПРОСМОТРЩИК: панель и рамка — единое целое ===== */
+#lightbox #lbShell{display:flex;align-items:stretch;gap:0}
+#lightbox #lbFrame{
+  border-radius:16px 0 0 16px;
+  border-right:none;
+  margin:0;
+}
+#lightbox #lbSide{
+  width:320px;flex:0 0 320px;
+  border-radius:0 16px 16px 0;
+  border:1px solid var(--border);border-left:none;
+  background:var(--panel);
+  display:flex;flex-direction:column;
+}
+#lightbox #lbSide .lb-side-note{margin-top:auto}
+
+/* ===== ПРОСМОТРЩИК v42: рамка и панель единым блоком, строка комментария внизу ===== */
+#lightbox #lbShell{display:flex;align-items:stretch;gap:0;max-width:96vw}
+#lightbox #lbFrame{
+  position:relative;display:flex;flex-direction:column;
+  flex:1 1 auto;min-width:0;width:auto;max-width:none;
+  height:min(92vh,1000px);
+  border-radius:16px 0 0 16px;border-right:none;
+}
+#lightbox #lbMedia{flex:1 1 auto;min-height:0;width:100%}
+#lightbox #lbInputBar{
+  flex:0 0 auto;display:none;align-items:center;gap:8px;
+  padding:8px 12px;background:rgba(12,15,22,.96);
+  border-top:1px solid var(--border);border-radius:0 0 0 16px;
+}
+body.light #lightbox #lbInputBar{background:rgba(255,255,255,.96)}
+#lightbox #lbInputBar input{flex:1 1 auto;height:38px}
+#lightbox #lbInputBar .lb-emoji{font-size:18px;padding:0 8px;flex:0 0 auto}
+#lightbox #lbInputBar .lb-send{flex:0 0 auto;background:var(--accent2);color:#fff;border-radius:10px;padding:8px 16px;font-size:13px}
+#lightbox #lbSide{
+  width:320px;flex:0 0 320px;align-self:stretch;
+  border-radius:0 16px 16px 0;
+  border:1px solid var(--border);border-left:none;
+  background:var(--panel);display:flex;flex-direction:column;overflow-y:auto;
+}
+#lightbox #lbCounter{bottom:60px}
+@media (max-width:900px){#lightbox #lbSide{width:250px;flex:0 0 250px}}
+@media (max-width:640px){#lightbox #lbSide{display:none}#lightbox #lbFrame{border-radius:16px}}
