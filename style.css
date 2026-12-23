@@ -883,3 +883,28 @@ body.locked #authClose{display:none}
 .post-embed{display:block;width:100%;max-width:560px;aspect-ratio:16/9;border:0;border-radius:12px;background:#000;margin-bottom:10px}
 .post-embed-video{aspect-ratio:auto;max-height:70vh}
 .lb-side .post-embed{max-width:100%}
+
+/* ===== ПРОСМОТРЩИК: единая большая рамка, стрелки у контента ===== */
+#lightbox #lbFrame{
+  position:relative;
+  display:flex;align-items:center;justify-content:center;
+  width:min(94vw,1600px);
+  height:min(92vh,1000px);
+  border-radius:16px;
+  background:rgba(10,12,18,.92);
+  border:1px solid var(--border);
+  box-shadow:0 20px 60px rgba(0,0,0,.6);
+  overflow:hidden;
+}
+#lightbox #lbMedia{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+#lightbox #lbMedia img,#lightboxImg{
+  max-width:100%;max-height:100%;
+  width:auto;height:auto;object-fit:contain;
+  border-radius:12px;display:block;
+}
+#lightbox #lbPrev,#lightbox #lbNext{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:5;
+}
+#lightbox #lbPrev{left:12px}
+#lightbox #lbNext{right:12px}
+#lightbox #lbCounter{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:5}
