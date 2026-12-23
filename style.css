@@ -878,3 +878,8 @@ body.locked #authClose{display:none}
 
 /* Картинка по прямой ссылке из поста — в тех же рамках, что и вложения */
 .post-attach[loading]{margin-bottom:12px}
+
+/* === ВСТРОЕННОЕ ВИДЕО ПО ССЫЛКЕ === */
+.post-embed{display:block;width:100%;max-width:560px;aspect-ratio:16/9;border:0;border-radius:12px;background:#000;margin-bottom:10px}
+.post-embed-video{aspect-ratio:auto;max-height:70vh}
+.lb-side .post-embed{max-width:100%}

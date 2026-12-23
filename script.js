@@ -58,6 +58,36 @@ function linkCardHTML(raw){
     +'<span class="link-info"><span class="link-title">'+escapeHTML(title)+'</span>'
     +'<span class="link-host">'+escapeHTML(host)+'</span></span></a>';
 }
+function embedHTML(raw){
+  const url=raw&&String(raw).trim();
+  if(!url)return '';
+  let u=null;try{u=new URL(url)}catch(e){return ''}
+  const esc=escapeHTML(url);
+  const h=u.hostname.replace(/^www\./,'').toLowerCase();
+  /* прямая видеозапись файлом */
+  if(/\.(mp4|webm|ogg|ogv|mov|m4v)(\?|#|$)/i.test(url))
+    return '<video class="post-embed post-embed-video" src="'+esc+'" controls preload="metadata" playsinline></video>';
+  /* ВКонтакте */
+  if(/(^|\.)vk\.(com|ru)$/.test(h)||h==='vkvideo.ru'){
+    const m=url.match(/(?:video|clip)(-?\d+)_(\d+)/i);
+    const oid=m?m[1]:u.searchParams.get('oid');
+    const vid=m?m[2]:u.searchParams.get('id');
+    if(oid&&vid)
+      return '<iframe class="post-embed" src="https://vk.com/video_ext.php?oid='+encodeURIComponent(oid)+'&id='+encodeURIComponent(vid)+'&hd=2&autoplay=0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen frameborder="0" loading="lazy"></iframe>';
+  }
+  /* YouTube */
+  let yt=null;
+  if(h==='youtu.be')yt=u.pathname.slice(1);
+  else if(h.endsWith('youtube.com')||h.endsWith('youtube-nocookie.com')){
+    yt=u.searchParams.get('v');
+    if(!yt){const m2=u.pathname.match(/\/(?:shorts|embed)\/([\w-]{6,})/);if(m2)yt=m2[1]}
+  }
+  if(yt)return '<iframe class="post-embed" src="https://www.youtube-nocookie.com/embed/'+encodeURIComponent(yt)+'" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen frameborder="0" loading="lazy"></iframe>';
+  /* RuTube */
+  const rt=url.match(/rutube\.ru\/(?:video|shorts)\/([0-9a-f]{32})/i);
+  if(rt)return '<iframe class="post-embed" src="https://rutube.ru/play/embed/'+rt[1]+'" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen frameborder="0" loading="lazy"></iframe>';
+  return '';
+}
 /* ---------- ПРЕВЬЮ ССЫЛОК: og:image и og:title через публичные прокси ---------- */
 let linkPrevCache={};
 try{linkPrevCache=JSON.parse(localStorage.getItem('sf_linkprev')||'{}')}catch(e){}
@@ -516,7 +546,7 @@ function postCard(p){
       '<div><div class="post-name">'+escapeHTML(author.name)+'</div><div class="post-time">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="post-text">'+linkify(p.text)+'</div>':'')+
-    (p.attach?'':linkCardHTML(firstUrl(p.text)))+
+    (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
     attHtml+
     '<div class="post-actions">'+
       '<button class="act like'+(isLiked?' liked':'')+'" data-a="like">❤ <span>'+p.likes+'</span></button>'+
@@ -1986,7 +2016,7 @@ function renderLbSide(){
       '<div><div class="lb-side-name">'+escapeHTML(author.name)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
-    (p.attach?'':linkCardHTML(firstUrl(p.text)))+
+    (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
     '<div class="lb-actions">'+
       '<button class="lb-act like'+(isLiked?' liked':'')+'" data-a="like">❤ <span>'+(p.likes||0)+'</span></button>'+
       '<button class="lb-act" data-a="comment" title="Написать комментарий">💬 <span>'+(p.comments?p.comments.length:0)+'</span></button>'+
