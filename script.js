@@ -58,6 +58,59 @@ function linkCardHTML(raw){
     +'<span class="link-info"><span class="link-title">'+escapeHTML(title)+'</span>'
     +'<span class="link-host">'+escapeHTML(host)+'</span></span></a>';
 }
+/* ---------- ПРЕВЬЮ ССЫЛОК: og:image и og:title через публичные прокси ---------- */
+let linkPrevCache={};
+try{linkPrevCache=JSON.parse(localStorage.getItem('sf_linkprev')||'{}')}catch(e){}
+function saveLinkPrev(){try{localStorage.setItem('sf_linkprev',JSON.stringify(linkPrevCache))}catch(e){}}
+async function fetchLinkMeta(url){
+  const c=linkPrevCache[url];
+  if(c){
+    if(c.img)return c;
+    if(Date.now()-(c.t||0)<24*60*60*1000)return null;
+  }
+  const proxies=[
+    u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
+    u=>'https://corsproxy.io/?url='+encodeURIComponent(u),
+    u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u)
+  ];
+  for(const px of proxies){
+    try{
+      const ctrl=new AbortController();const to=setTimeout(()=>ctrl.abort(),7000);
+      const r=await fetch(px(url),{signal:ctrl.signal});clearTimeout(to);
+      if(!r.ok)continue;
+      const html=await r.text();
+      if(!html||html.length>2097152)continue;
+      const meta=n=>{const m=html.match(new RegExp('<meta[^>]*(?:property|name)=[\'"]'+n+'[\'"][^>]*>','i'));if(!m)return '';const c2=m[0].match(/content=["']([^"']*)["']/i);return c2?c2[1].trim():''};
+      let img=meta('og:image:secure_url')||meta('og:image')||meta('twitter:image')||meta('twitter:image:src');
+      if(!img)continue;
+      try{img=new URL(img,url).href}catch(e){}
+      const res={img:img,title:meta('og:title')||'',desc:meta('og:description')||'',t:Date.now()};
+      linkPrevCache[url]=res;saveLinkPrev();
+      return res;
+    }catch(e){}
+  }
+  linkPrevCache[url]={img:'',title:'',desc:'',t:Date.now()};saveLinkPrev();
+  return null;
+}
+function enhanceLinkCards(root){
+  if(!root||!root.querySelectorAll)return;
+  const list=(root.matches&&root.matches('.link-card'))?[root]:[...root.querySelectorAll('.link-card')];
+  list.forEach(card=>{
+    if(card.dataset.enh)return;card.dataset.enh='1';
+    const href=card.getAttribute('href');if(!href)return;
+    fetchLinkMeta(href).then(m=>{
+      if(!m||!m.img)return;
+      const ico=card.querySelector('.link-ico');
+      const img=new Image();img.className='link-thumb';img.alt='';img.loading='lazy';
+      img.onload=()=>card.classList.add('has-thumb');
+      img.onerror=()=>img.remove();
+      img.src=m.img;
+      if(ico)ico.parentNode.insertBefore(img,ico);
+      if(m.title){const t=card.querySelector('.link-title');if(t)t.textContent=m.title}
+      if(m.desc){const info=card.querySelector('.link-info');if(info&&!info.querySelector('.link-desc'))info.insertAdjacentHTML('beforeend','<span class="link-desc">'+escapeHTML(m.desc.slice(0,140))+'</span>')}
+    });
+  });
+}
 function capWords(s){s=(s||'').trim().replace(/\s+/g,' ');return s?s.split(' ').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' '):''}
 function capFirst(s){s=(s||'').trim();return s?s.charAt(0).toUpperCase()+s.slice(1):''}
 function fmtDate(s){if(!s)return '';const d=new Date(s);return isNaN(d)?s:d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})}
@@ -541,6 +594,7 @@ function postCard(p){
     const c=(p.comments||[]).find(x=>x.uid===session&&x.time===tm);if(!c)return;
     startCommentEdit(wrap,p,c);
   }));
+  enhanceLinkCards(el);
   return el;
 }
 
@@ -1136,6 +1190,7 @@ function renderBookmarks(){
 }
 
 /* ---------- ПРОФИЛЬ ---------- */
+let lastViewedId=null;
 function renderProfile(){
   const u=viewUserId?userById(viewUserId):me();
   const nameEl=$('#profileName'),infoEl=$('#profileInfo'),ph=$('#profilePh');
@@ -1144,7 +1199,7 @@ function renderProfile(){
     nameEl.textContent='Гость';
     infoEl.innerHTML='Вы просматриваете сайт как гость. <a href="#" id="goAuth" style="color:var(--accent2)">Войдите или зарегистрируйтесь</a>, чтобы у вас появилась своя страница.';
     $('#editProfileBtn').hidden=true;$('#avatarAddBtn').hidden=true;
-    $('#mediaRow').hidden=true;closeMedia();$('#wallAddBtn').hidden=true;closeWall();
+    $('#mediaRow').hidden=true;closeMedia();$('#wallAddBtn').hidden=true;closeWall();lastViewedId=null;
     $('#profileStatus').textContent='оффлайн';
     $('#statFriends').textContent=0;$('#statPosts').textContent=0;$('#statPhotos').textContent=8;
     const ga=$('#goAuth');if(ga)ga.addEventListener('click',e=>{e.preventDefault();openAuth()});
@@ -1160,8 +1215,9 @@ function renderProfile(){
       '<br><b>О себе:</b> '+escapeHTML(u.bio||'нажмите «Редактировать» и расскажите о себе')+
       (self?'<br><b>Почта:</b> '+escapeHTML(u.email):'');
     $('#editProfileBtn').hidden=!self;$('#avatarAddBtn').hidden=!self;
-    $('#mediaRow').hidden=!self;$('#wallAddBtn').hidden=!self;
-    if(!self){closeMedia();closeWall();$('#profileEdit').hidden=true}
+    $('#mediaRow').hidden=false;$('#wallAddBtn').hidden=!self;
+    if(!self)$('#profileEdit').hidden=true;
+    if(lastViewedId!==u.id){closeMedia();closeWall();lastViewedId=u.id}
     if(self)$('#statFriends').textContent=friends.length;
     else{
       $('#statFriends').textContent='—';
@@ -1494,34 +1550,35 @@ function closeMedia(){
   $$('.media-chip').forEach(x=>x.classList.remove('active'));
 }
 function renderMedia(){
-  const u=me();const p=$('#mediaPopup');
+  const u=viewUserId?userById(viewUserId):me();const p=$('#mediaPopup');
   if(!u||!mediaCat)return;
+  const self=!viewUserId||viewUserId===session;
   const titles={photos:'Фотографии',music:'Музыка',videos:'Видео',thoughts:'Мысли'};
   let head='<div class="media-head"><h4>'+titles[mediaCat]+'</h4><span class="spacer"></span><button class="btn-ghost media-close" id="mediaClose">✕</button></div>';
   let body='';
   if(mediaCat==='photos'){
-    body='<button class="btn-primary media-add" data-add="1">Добавить фото</button><div class="media-grid">'+
+    body=(self?'<button class="btn-primary media-add" data-add="1">Добавить фото</button>':'')+'<div class="media-grid">'+
       (u.media.photos.length
-        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div><button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button>'+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'')+'</div>').join('')
-        : '<div class="empty" style="grid-column:1/-1">Пока нет фотографий — добавьте первую кнопкой выше</div>')+
+        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div>'+(self?'<button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button>':'')+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'')+'</div>').join('')
+        : '<div class="empty" style="grid-column:1/-1">'+(self?'Пока нет фотографий — добавьте первую кнопкой выше':'У пользователя пока нет фотографий')+'</div>')+
       '</div>';
   } else if(mediaCat==='music'){
-    body='<button class="btn-primary media-add" data-add="1">Добавить аудио</button><div class="list">'+
+    body=(self?'<button class="btn-primary media-add" data-add="1">Добавить аудио</button>':'')+'<div class="list">'+
       (u.media.audio.length
-        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(f.name)+'</div>'+(f.when?'<div class="media-when">'+ago(f.when)+'</div>':'')+'<div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div><button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button></div>').join('')
-        : '<div class="empty">Пока нет аудиозаписей — добавьте первую кнопкой выше</div>')+
+        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(f.name)+'</div>'+(f.when?'<div class="media-when">'+ago(f.when)+'</div>':'')+'<div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+(self?'<button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button>':'')+'</div>').join('')
+        : '<div class="empty">'+(self?'Пока нет аудиозаписей — добавьте первую кнопкой выше':'У пользователя пока нет аудиозаписей')+'</div>')+
       '</div>';
   } else if(mediaCat==='videos'){
-    body='<button class="btn-primary media-add" data-add="1">Добавить видео</button><div class="media-grid">'+
+    body=(self?'<button class="btn-primary media-add" data-add="1">Добавить видео</button>':'')+'<div class="media-grid">'+
       (u.media.videos.length
-        ? u.media.videos.map(f=>'<div class="card" style="margin-bottom:0;padding:10px"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:12px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when" style="margin:0">'+ago(f.when)+'</span>':'')+'<button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="videos">✕</button></div></div>').join('')
-        : '<div class="empty" style="grid-column:1/-1">Пока нет видео — добавьте первое кнопкой выше</div>')+
+        ? u.media.videos.map(f=>'<div class="card" style="margin-bottom:0;padding:10px"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:12px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when" style="margin:0">'+ago(f.when)+'</span>':'')+(self?'<button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="videos">✕</button>':'')+'</div></div>').join('')
+        : '<div class="empty" style="grid-column:1/-1">'+(self?'Пока нет видео — добавьте первое кнопкой выше':'У пользователя пока нет видео')+'</div>')+
       '</div>';
   } else {
-    body='<div class="comment-input" style="margin-bottom:12px"><input id="thoughtInput" type="text" maxlength="300" placeholder="Что у вас на уме?"><button class="btn-primary" id="thoughtAdd" style="padding:7px 14px;font-size:13px">OK</button></div>'+
+    body=(self?'<div class="comment-input" style="margin-bottom:12px"><input id="thoughtInput" type="text" maxlength="300" placeholder="Что у вас на уме?"><button class="btn-primary" id="thoughtAdd" style="padding:7px 14px;font-size:13px">OK</button></div>':'')+
       '<div class="list">'+(u.media.thoughts.length
-        ? u.media.thoughts.map((t,i)=>'<div class="card" style="padding:10px;margin-bottom:8px;display:flex;gap:8px;align-items:flex-start"><div style="flex:1;font-size:13.5px">'+linkify(t.text)+'<div class="post-time">'+ago(t.time)+'</div></div><button class="btn-ghost media-del" data-del="'+i+'" data-cat="thoughts">✕</button></div>').join('')
-        : '<div class="empty">Мыслей пока нет — напишите первую выше</div>')+'</div>';
+        ? u.media.thoughts.map((t,i)=>'<div class="card" style="padding:10px;margin-bottom:8px;display:flex;gap:8px;align-items:flex-start"><div style="flex:1;font-size:13.5px">'+linkify(t.text)+'<div class="post-time">'+ago(t.time)+'</div></div>'+(self?'<button class="btn-ghost media-del" data-del="'+i+'" data-cat="thoughts">✕</button>':'')+'</div>').join('')
+        : '<div class="empty">'+(self?'Мыслей пока нет — напишите первую выше':'У пользователя пока нет мыслей')+'</div>')+'</div>';
   }
   p.innerHTML=head+body;
   p.querySelectorAll('.mini-track').forEach(row=>bindPlayer(row,row.dataset.src));
@@ -1948,6 +2005,7 @@ function renderLbSide(){
       }).join('')+
       '<div class="comment-input lb-comment-input"><input type="text" placeholder="Ваш комментарий..."><button class="btn-primary" style="padding:7px 14px;font-size:13px">OK</button></div>'+
     '</div>';
+  enhanceLinkCards(side);
   const refresh=()=>{renderLbSide();renderFeed()};
   side.querySelector('[data-a=like]').addEventListener('click',()=>{
     if(!session){openAuth();return}
