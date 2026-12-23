@@ -493,6 +493,7 @@ function showView(name){
   if(name==='settings')renderSettings();
   if(name!=='profile')closeMedia();
   local.set('sf_view',name);
+  local.set('sf_view_user',name==='profile'?(viewUserId||null):null);
 }
 
 /* ---------- АВАТАРЫ И ШАПКА ---------- */
@@ -749,8 +750,8 @@ function newsKind(p){const t=p.attach&&p.attach.type;
   if(t==='photo')return {label:'фотографию',ico:'📷'};
   if(t==='video')return {label:'видео',ico:'🎬'};
   if(t==='music')return {label:'музыку',ico:'🎵'};
-  return {label:'мыслью',ico:'💭'};}
-function catKind(cat){return {photos:{label:'фотографию',ico:'📷'},videos:{label:'видео',ico:'🎬'},music:{label:'музыку',ico:'🎵'},thoughts:{label:'мысль',ico:'💭'}}[cat]||null}
+  return {label:'мыслью',ico:'💭',thought:true};}
+function catKind(cat){return {photos:{label:'фотографию',ico:'📷'},videos:{label:'видео',ico:'🎬'},music:{label:'музыку',ico:'🎵'},thoughts:{label:'мыслью',ico:'💭'}}[cat]||null}
 function tickerList(){
   const items=[];const seen={};
   if(!session)return items;
@@ -820,15 +821,20 @@ function tickerRender(){
     const dateHtml=' <span class="ticker-date">('+ago(i.time)+')</span>';
     if(i.kind==='wall'){
       const k=newsKind(i.post);
+      const vb=k.thought?genderVerb(author,'поделился'):genderVerb(author,'выложил');
+      const cv=k.thought?'поделилось':'выложило';
       const who=isFriend
-        ?'Ваш друг <b>'+escapeHTML(i.name||'')+'</b> '+genderVerb(author,'выложил')+' '
-        :'Сообщество «'+escapeHTML(i.name||'')+'» выложило ';
+        ?'Ваш друг <b>'+escapeHTML(i.name||'')+'</b> '+vb+' '
+        :'Сообщество «'+escapeHTML(i.name||'')+'» '+cv+' ';
       return '<span class="ticker-item">'+k.ico+' '+who+'<span class="ticker-link" data-pid="'+i.pid+'" data-owner="'+(i.owner||'')+'" title="Открыть новость">'+k.label+'</span>'+dateHtml+'</span><span class="ticker-item ticker-sep">•</span>';
     }
     const k=catKind(i.kind);if(!k)return '';
+    const isTh=i.kind==='thoughts';
+    const vb=isTh?genderVerb(author,'поделился'):genderVerb(author,'выложил');
+    const cv=isTh?'поделилось в своём профиле ':'выложило в своём профиле ';
     const who=isFriend
-      ?'Ваш друг <b>'+escapeHTML(i.name||'')+'</b> '+genderVerb(author,'выложил')+' в своём профиле '
-      :'Сообщество «'+escapeHTML(i.name||'')+'» выложило в своём профиле ';
+      ?'Ваш друг <b>'+escapeHTML(i.name||'')+'</b> '+vb+' в своём профиле '
+      :'Сообщество «'+escapeHTML(i.name||'')+'» '+cv;
     return '<span class="ticker-item">'+k.ico+' '+who+'<span class="ticker-link" data-go="profile" data-owner="'+(i.owner||'')+'" title="Открыть профиль">'+k.label+'</span>'+dateHtml+'</span><span class="ticker-item ticker-sep">•</span>';
   }).join('');
   t.innerHTML=part+part;
@@ -2241,6 +2247,11 @@ async function bootCloud(){
   applyLock();
   const SAVED_VIEWS=['feed','messages','friends','communities','photos','music','bookmarks','profile','settings'];
   const savedView=local.get('sf_view','feed');
+  if(savedView==='profile'){
+    const bself=local.get('sf_self',null);
+    const svu=local.get('sf_view_user',null);
+    if(svu&&bself&&bself.id===session)viewUserId=+svu;
+  }
   showView(SAVED_VIEWS.includes(savedView)?savedView:'feed');
   bootCloud();
   setInterval(syncTick,4000);
