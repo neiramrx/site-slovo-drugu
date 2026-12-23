@@ -27,6 +27,37 @@ function ago(t){
   return d.toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'})+' в '+tm;
 }
 function escapeHTML(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function linkify(s){
+  if(!s)return '';
+  let out=escapeHTML(s);
+  return out.replace(/(https?:\/\/|www\.)[^\s<]+/gi,m=>{
+    let url=m.replace(/[)\]}'".,;:!?\u2026]+$/,'');
+    let href=/^https?:\/\//i.test(url)?url:'https://'+url;
+    let show=url.length>60?url.slice(0,60)+'…':url;
+    return '<a class="post-link" href="'+href+'" target="_blank" rel="noopener noreferrer">'+show+'</a>';
+  });
+}
+function firstUrl(s){
+  if(!s)return null;
+  const m=String(s).match(/(https?:\/\/|www\.)[^\s<]+/i);
+  if(!m)return null;
+  let url=m[0].replace(/[)\]}'".,;:!?\u2026]+$/,'');
+  return /^https?:\/\//i.test(url)?url:'https://'+url;
+}
+function linkCardHTML(raw){
+  const url=raw&&String(raw).trim();
+  if(!url)return '';
+  let host='',path='';
+  try{const u=new URL(url);host=u.hostname.replace(/^www\./,'');path=decodeURIComponent(u.pathname||'')}catch(e){return ''}
+  if(!host)return '';
+  if(/\.(jpe?g|png|gif|webp|avif|svg|bmp)(\?|$)/i.test(url)) return '<img class="post-attach" src="'+url+'" alt="" loading="lazy">';
+  let seg=(path.split('#')[0].split('?')[0].split('/').filter(Boolean).pop()||'').replace(/[-_]+/g,' ').trim();
+  let title=seg?capWords(seg):host;
+  return '<a class="link-card" href="'+url+'" target="_blank" rel="noopener noreferrer">'
+    +'<span class="link-ico">'+escapeHTML((host[0]||'?').toUpperCase())+'</span>'
+    +'<span class="link-info"><span class="link-title">'+escapeHTML(title)+'</span>'
+    +'<span class="link-host">'+escapeHTML(host)+'</span></span></a>';
+}
 function capWords(s){s=(s||'').trim().replace(/\s+/g,' ');return s?s.split(' ').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' '):''}
 function capFirst(s){s=(s||'').trim();return s?s.charAt(0).toUpperCase()+s.slice(1):''}
 function fmtDate(s){if(!s)return '';const d=new Date(s);return isNaN(d)?s:d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})}
@@ -431,7 +462,8 @@ function postCard(p){
     '<div class="post-head">'+avStr(author,'post')+
       '<div><div class="post-name">'+escapeHTML(author.name)+'</div><div class="post-time">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
-    (p.text?'<div class="post-text">'+escapeHTML(p.text)+'</div>':'')+
+    (p.text?'<div class="post-text">'+linkify(p.text)+'</div>':'')+
+    (p.attach?'':linkCardHTML(firstUrl(p.text)))+
     attHtml+
     '<div class="post-actions">'+
       '<button class="act like'+(isLiked?' liked':'')+'" data-a="like">❤ <span>'+p.likes+'</span></button>'+
@@ -444,7 +476,7 @@ function postCard(p){
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+escapeHTML(c.text)+'</div><div class="post-time">'+ago(c.time)+(c.edited?' · изменено':'')+'</div></div>'+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+(c.edited?' · изменено':'')+'</div></div>'+
           (own?'<span class="comment-tools"><button class="c-edit" title="Редактировать комментарий">✏️</button><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
@@ -1488,7 +1520,7 @@ function renderMedia(){
   } else {
     body='<div class="comment-input" style="margin-bottom:12px"><input id="thoughtInput" type="text" maxlength="300" placeholder="Что у вас на уме?"><button class="btn-primary" id="thoughtAdd" style="padding:7px 14px;font-size:13px">OK</button></div>'+
       '<div class="list">'+(u.media.thoughts.length
-        ? u.media.thoughts.map((t,i)=>'<div class="card" style="padding:10px;margin-bottom:8px;display:flex;gap:8px;align-items:flex-start"><div style="flex:1;font-size:13.5px">'+escapeHTML(t.text)+'<div class="post-time">'+ago(t.time)+'</div></div><button class="btn-ghost media-del" data-del="'+i+'" data-cat="thoughts">✕</button></div>').join('')
+        ? u.media.thoughts.map((t,i)=>'<div class="card" style="padding:10px;margin-bottom:8px;display:flex;gap:8px;align-items:flex-start"><div style="flex:1;font-size:13.5px">'+linkify(t.text)+'<div class="post-time">'+ago(t.time)+'</div></div><button class="btn-ghost media-del" data-del="'+i+'" data-cat="thoughts">✕</button></div>').join('')
         : '<div class="empty">Мыслей пока нет — напишите первую выше</div>')+'</div>';
   }
   p.innerHTML=head+body;
@@ -1896,7 +1928,8 @@ function renderLbSide(){
     '<div class="lb-side-top">'+avStr(author,'post')+
       '<div><div class="lb-side-name">'+escapeHTML(author.name)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
-    (p.text?'<div class="lb-side-text">'+escapeHTML(p.text)+'</div>':'')+
+    (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
+    (p.attach?'':linkCardHTML(firstUrl(p.text)))+
     '<div class="lb-actions">'+
       '<button class="lb-act like'+(isLiked?' liked':'')+'" data-a="like">❤ <span>'+(p.likes||0)+'</span></button>'+
       '<button class="lb-act" data-a="comment" title="Написать комментарий">💬 <span>'+(p.comments?p.comments.length:0)+'</span></button>'+
@@ -1909,7 +1942,7 @@ function renderLbSide(){
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+escapeHTML(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
           (own?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
