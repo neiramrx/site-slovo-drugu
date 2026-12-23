@@ -803,7 +803,7 @@ function renderMessenger(){
     const mine=m.from===session;
     const b=document.createElement('div');
     b.className='bubble '+(mine?'me':'them');
-    b.innerHTML='<div class="msg-text">'+escapeHTML(m.text)+'</div>'+(m.time?'<span class="msg-time">'+ago(m.time)+'</span>':'')+(m.edited?'<span class="msg-edited">изменено</span>':'');
+    b.innerHTML='<div class="msg-text">'+linkify(m.text)+'</div>'+(m.time?'<span class="msg-time">'+ago(m.time)+'</span>':'')+(m.edited?'<span class="msg-edited">изменено</span>':'');
     if(mine){
       const acts=document.createElement('div');acts.className='msg-actions';
       acts.innerHTML='<button class="m-act" title="Редактировать">✏️</button><button class="m-act" title="Удалить">🗑</button>';

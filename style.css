@@ -858,3 +858,23 @@ body.locked #authClose{display:none}
 
 /* Дата и время у новости в бегущей строке */
 .ticker-date{color:var(--muted); font-size:12px; margin-left:6px; white-space:nowrap}
+
+
+/* ============ ССЫЛКИ В ЗАПИСЯХ, КОММЕНТАРИЯХ И ЧАТАХ (v=36) ============ */
+.post-link{color:var(--accent2); text-decoration:underline; text-underline-offset:2px; transition:color .2s}
+.post-link:hover{color:var(--accent)}
+
+/* Карточка ссылки — пост с ссылкой выглядит как полноценный пост */
+.link-card{display:flex; gap:12px; align-items:center; margin:-4px 0 12px; padding:12px 14px;
+  border:1px solid var(--border); border-radius:12px; background:var(--panel2);
+  transition:border-color .2s, background .2s}
+.link-card:hover{border-color:var(--accent2); background:rgba(139,92,246,.08)}
+.link-ico{width:42px; height:42px; border-radius:10px; flex:0 0 42px; display:grid; place-items:center;
+  font-weight:700; font-size:18px; color:#fff; background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.link-info{min-width:0; display:flex; flex-direction:column; gap:2px}
+.link-title{font-weight:600; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.link-host{font-size:12px; color:var(--muted)}
+.lb-side .link-card{margin-top:8px}
+
+/* Картинка по прямой ссылке из поста — в тех же рамках, что и вложения */
+.post-attach[loading]{margin-bottom:12px}
