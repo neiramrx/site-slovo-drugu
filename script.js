@@ -1607,7 +1607,7 @@ function renderMedia(){
   } else if(mediaCat==='videos'){
     body=(self?'<button class="btn-primary media-add" data-add="1">Добавить видео</button>':'')+'<div class="media-grid">'+
       (u.media.videos.length
-        ? u.media.videos.map(f=>'<div class="card" style="margin-bottom:0;padding:10px"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:12px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when" style="margin:0">'+ago(f.when)+'</span>':'')+(self?'<button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="videos">✕</button>':'')+'</div></div>').join('')
+        ? u.media.videos.map(f=>'<div class="card media-video-card"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video>'+(self?'<button type="button" class="video-del" data-del="'+f.id+'" data-cat="videos" title="Удалить видео">✕</button>':'')+'</div><div class="video-meta"><span class="video-name">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when">'+ago(f.when)+'</span>':'')+'<button type="button" class="video-expand" title="Развернуть на весь экран">⛶</button></div></div>').join('')
         : '<div class="empty" style="grid-column:1/-1">'+(self?'Пока нет видео — добавьте первое кнопкой выше':'У пользователя пока нет видео')+'</div>')+
       '</div>';
   } else {
@@ -1619,7 +1619,8 @@ function renderMedia(){
   p.innerHTML=head+body;
   p.querySelectorAll('.mini-track').forEach(row=>bindPlayer(row,row.dataset.src));
   p.querySelectorAll('.video-expand').forEach(b=>b.addEventListener('click',()=>{
-    const v=b.parentElement.querySelector('video');
+    const card=b.closest('.media-video-card')||b.closest('.card');
+    const v=card?card.querySelector('video'):null;
     if(v)openVideo(v.src,{owner:u,label:'Видео'});
   }));
   p.querySelector('#mediaClose').addEventListener('click',closeMedia);
@@ -1937,10 +1938,17 @@ function buildVideoPlayer(wrap,src){
   });
   st.docClick=()=>{if(!menu.hidden)menu.hidden=true};
   document.addEventListener('click',st.docClick);
-  const shell=document.getElementById('lbShell');
   full.addEventListener('click',()=>{
-    if(document.fullscreenElement){document.exitFullscreen()}
-    else if(shell&&shell.requestFullscreen){shell.requestFullscreen()}
+    if(document.fullscreenElement){document.exitFullscreen();return}
+    const vid=box.querySelector('video');
+    if(vid){
+      if(vid.requestFullscreen)vid.requestFullscreen();
+      else if(vid.webkitEnterFullscreen)vid.webkitEnterFullscreen(); /* iPhone */
+      else if(vid.webkitRequestFullscreen)vid.webkitRequestFullscreen();
+      return;
+    }
+    const shell=document.getElementById('lbShell');
+    if(shell&&shell.requestFullscreen)shell.requestFullscreen();
   });
   st.toggle=toggle;
   st.seek=d=>{if(v.duration)v.currentTime=Math.min(v.duration,Math.max(0,v.currentTime+d))};
@@ -1981,13 +1989,15 @@ function openGallery(items,idx,ctx){
   lbItems=(items||[]).filter(Boolean);
   lbIdx=Math.max(0,Math.min(idx||0,lbItems.length-1));
   lbVideo=false;lbPh=null;lbCtx=ctx||null;
+  $('#lightbox').classList.remove('lb-wide');
   lbRender();
   $('#lightbox').classList.add('open');
 }
 function openLightbox(src,ctx){if(!src)return;openGallery([src],0,ctx)}
-function openVideo(src,ctx){if(!src)return;lbItems=[src];lbIdx=0;lbVideo=true;lbPh=null;lbCtx=ctx||null;lbRender();$('#lightbox').classList.add('open')}
+function openVideo(src,ctx){if(!src)return;lbItems=[src];lbIdx=0;lbVideo=true;lbPh=null;lbCtx=ctx||null;$('#lightbox').classList.add('lb-wide');lbRender();$('#lightbox').classList.add('open')}
 function openPlaceholder(grad){
   lbItems=[];lbIdx=0;lbVideo=false;lbCtx=null;lbPh=grad;
+  $('#lightbox').classList.remove('lb-wide');
   $('#lbPrev').hidden=true;$('#lbNext').hidden=true;$('#lbCounter').textContent='';
   lbRender();
   $('#lightbox').classList.add('open');
@@ -1997,6 +2007,7 @@ function closeLightbox(){
   const wrap=$('#lbMedia');const v=wrap&&wrap.querySelector('video');
   if(v){try{v.pause()}catch(e){}}
   $('#lightbox').classList.remove('open');
+  $('#lightbox').classList.remove('lb-wide');
   const fr=$('#lbFrame');if(fr){fr.style.display='none';fr.classList.remove('plain')}
   wrap.innerHTML='';
   lbItems=[];lbIdx=0;lbCtx=null;lbVideo=false;lbPh=null;
