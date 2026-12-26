@@ -395,8 +395,10 @@ async function loadMy(){
 }
 async function loadChats(){
   const rows=await Promise.all(chatKeys.map(k=>kvGet('chat:'+k)));
-  chats=chatKeys.map((k,i)=>({key:k,peer:peerOf(k),msgs:(rows[i]&&rows[i].msgs)||[]}))
-    .filter(c=>userById(c.peer)&&c.peer!==session);
+  chats=chatKeys.map((k,i)=>{
+    const peer=isSuppKey(k)?suppPeerOf(k):peerOf(k);
+    return {key:k,peer:peer,msgs:(rows[i]&&rows[i].msgs)||[],supp:(rows[i]&&rows[i].supp)||null};
+  }).filter(c=>c.peer&&userById(c.peer)&&c.peer!==session);
 }
 function mergeMsgs(ch,remote){
   const map={};
@@ -470,8 +472,8 @@ async function syncTick(){
         const grew=newKeys.length>chatKeys.length; chatKeys=newKeys;
         for(const k of chatKeys){ const row=await kvGet('chat:'+k); if(!row)continue;
           let ch=chats.find(c=>c.key===k);
-          if(!ch){ ch={key:k,peer:peerOf(k),msgs:[]}; if(userById(ch.peer)) chats.push(ch); }
-          if(ch){ const before=ch.msgs.length; mergeMsgs(ch,row.msgs);
+          if(!ch){ const pr=isSuppKey(k)?suppPeerOf(k):peerOf(k); ch={key:k,peer:pr,msgs:[]}; if(pr&&userById(pr)) chats.push(ch); }
+          if(ch){ ch.supp=row.supp||ch.supp||null; const before=ch.msgs.length; mergeMsgs(ch,row.msgs);
             if(ch.msgs.length>before){ currentChat=k; if($('#view-messages').classList.contains('active'))renderMessenger(); bumpNotif(); } }
         }
         if(grew){ if($('#view-messages').classList.contains('active'))renderMessenger(); }
@@ -1013,9 +1015,11 @@ function notifItems(){
   const items=[];
   requests.forEach(id=>{const u=userById(id);if(!u)return;items.push({ico:'👥',text:u.name+' хочет добавить вас в друзья',time:'недавно',go:'friends'})});
   chats.forEach(ch=>{
-    const n=unreadIn(ch);if(!n)return;const u=userById(ch.peer);if(!u)return;
+    const n=unreadIn(ch);if(!n)return;
+    const masked=isSuppKey(ch.key)&&!isAdminMe();
+    const u=masked?null:userById(ch.peer);if(!u&&!masked)return;
     const last=ch.msgs[ch.msgs.length-1];
-    items.push({ico:'✉️',text:(n>1?n+' новых сообщений от ':'Новое сообщение от ')+u.name,time:last?ago(last.time):'',go:'chat',chat:ch.key});
+    items.push({ico:masked?SUPP_ICO:'✉️',text:(n>1?n+' новых сообщений от ':'Новое сообщение от ')+(masked?suppTitle():u.name),time:last?ago(last.time):'',go:'chat',chat:ch.key});
   });
   items.push({ico:'🎵',text:'Загрузите свой трек — он появится в разделе «Музыка» у всех участников',time:'сегодня'});
   items.push({ico:'🎂',text:'Сегодня день рождения у Анны Соколовой',time:'сегодня'});
@@ -1030,13 +1034,15 @@ let currentChat=null;
 function renderMessenger(){
   const dl=$('#dialogList');dl.innerHTML='';
   chats.forEach(ch=>{
+    const masked=isSuppKey(ch.key)&&!isAdminMe();
     const u=userById(ch.peer);if(!u)return;
     const last=ch.msgs[ch.msgs.length-1];
     const d=document.createElement('div');
     d.className='dialog'+(currentChat===ch.key?' sel':'');
     const un=unreadIn(ch);
-    d.innerHTML=avStr(u,'msg')+
-      '<div><div class="dialog-name">'+escapeHTML(u.name)+'</div><div class="dialog-last">'+(last?escapeHTML(last.text):'Нет сообщений')+'</div>'+(last&&last.time?'<span class="dialog-time">'+ago(last.time)+'</span>':'')+'</div>'+
+    const tag=(!masked&&isSuppKey(ch.key)&&ch.supp)?'<span class="dialog-supptag">'+escapeHTML(suppTagText(ch.supp))+'</span>':'';
+    d.innerHTML=(masked?suppAvaHTML('msg'):avStr(u,'msg'))+
+      '<div><div class="dialog-name">'+(masked?suppTitle():escapeHTML(u.name))+'</div>'+tag+'<div class="dialog-last">'+(last?escapeHTML(last.text):'Нет сообщений')+'</div>'+(last&&last.time?'<span class="dialog-time">'+ago(last.time)+'</span>':'')+'</div>'+
       (un?'<span class="dialog-unread">'+un+'</span>':'');
     d.addEventListener('click',()=>{currentChat=ch.key;renderMessenger()});
     dl.appendChild(d);
@@ -1045,14 +1051,18 @@ function renderMessenger(){
   const ch=chats.find(c=>c.key===currentChat);
   if(!ch){head.textContent='Выберите диалог';box.innerHTML='<div class="empty">Выберите собеседника слева</div>';return}
   markChatRead(ch);
+  const masked=isSuppKey(ch.key)&&!isAdminMe();
   const u=userById(ch.peer);
-  head.textContent=u?u.name:'Диалог';
+  head.textContent=masked?suppTitle():(u?u.name:'Диалог');
+  if(!masked&&isSuppKey(ch.key)&&ch.supp){const tg=document.createElement('span');tg.className='dialog-supptag head-tag';tg.textContent=suppTagText(ch.supp);head.appendChild(tg)}
   box.innerHTML='';
   ch.msgs.forEach((m,i)=>{
     const mine=m.from===session;
     const b=document.createElement('div');
     b.className='bubble '+(mine?'me':'them');
-    b.innerHTML='<div class="msg-text">'+linkify(m.text)+'</div>'+(m.time?'<span class="msg-time">'+ago(m.time)+'</span>':'')+(m.edited?'<span class="msg-edited">изменено</span>':'');
+    b.innerHTML='<div class="msg-text">'+linkify(m.text)+'</div>'
+      +(m.att?'<a class="msg-att" href="'+escapeHTML(m.att.url||'')+'" target="_blank" rel="noopener">📄 '+escapeHTML(m.att.name||'файл')+'</a>':'')
+      +(m.time?'<span class="msg-time">'+ago(m.time)+'</span>':'')+(m.edited?'<span class="msg-edited">изменено</span>':'');
     if(mine){
       const acts=document.createElement('div');acts.className='msg-actions';
       acts.innerHTML='<button class="m-act" title="Редактировать">✏️</button><button class="m-act" title="Удалить">🗑</button>';
@@ -1097,6 +1107,40 @@ async function sendMsg(){
 }
 $('#sendBtn').addEventListener('click',sendMsg);
 $('#msgInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendMsg()});
+
+/* ---------- ОБРАЩЕНИЯ К АДМИНИСТРАЦИИ (этап 2: живая доставка) ---------- */
+const ADMIN_ID='SD-____'; /* ← впишите сюда свой ID из профиля (SD-XXXX) */
+const SUPP_ICO='🛡';
+const isSuppKey=k=>String(k).slice(0,5)==='supp_';
+function isAdminMe(){const m=me();return !!(m&&ADMIN_ID&&m.uidCode===ADMIN_ID)}
+function suppAdminUser(){return (ADMIN_ID&&ADMIN_ID!=='SD-____')?(users.find(u=>u.uidCode===ADMIN_ID)||null):null}
+function suppAuthorOf(k){return +String(k).slice(5)}
+function suppPeerOf(k){return isAdminMe()?suppAuthorOf(k):(suppAdminUser()?suppAdminUser().id:null)}
+function suppTitle(){return 'Администрация'}
+function suppAvaHTML(cls){return '<span class="avatar-ph '+cls+' supp-ava" title="'+suppTitle()+'">'+SUPP_ICO+'</span>'}
+function suppTagText(sc){
+  const U={'Срочный вопрос':'🚨','Средне':'⏳','Не срочно':'🌿'};
+  const R={'Вопрос':'❓','Жалоба':'⚠️'};
+  return (((U[sc.urgency]||'')+' '+(sc.urgency||'')+' · '+(R[sc.reason]||'')+' '+(sc.reason||''))).trim();
+}
+async function sendSupportAppeal(reason,urgency,text,file){
+  if(!session){toast('Войдите на сайт, чтобы отправить обращение',4000);return false}
+  const admin=suppAdminUser();
+  if(!admin){toast('Канал связи с администрацией ещё не настроен',4500);return false}
+  if(admin.id===session){toast('Вы и есть администрация 🙂',3000);return false}
+  const k='supp_'+session;
+  if(!chatKeys.includes(k)){chatKeys.push(k);pushMy()}
+  if(!chats.find(c=>c.key===k))chats.push({key:k,peer:admin.id,msgs:[],supp:null});
+  const body='Причина: '+(reason||'—')+'\nСрочность: '+(urgency||'—')+(text?'\n\n'+text:'');
+  const msg={id:'m'+uid(),from:session,text:body,time:Date.now(),att:file||null};
+  await userMutate(admin.id,r=>{const ks=r.chatKeys||[];if(!ks.includes(k))r.chatKeys=ks.concat(k);return r});
+  await userMutate(session,r=>{const ks=r.chatKeys||[];if(!ks.includes(k))r.chatKeys=ks.concat(k);return r});
+  await chatMutate(k,r=>{r.msgs=(r.msgs||[]).concat([msg]);if(!r.supp)r.supp={reason:reason||'',urgency:urgency||''};return r});
+  const ch=chats.find(c=>c.key===k);
+  if(ch){mergeMsgs(ch,[msg]);ch.supp={reason:reason||'',urgency:urgency||''};currentChat=k}
+  pushMy();updateBadges();
+  return true;
+}
 
 /* ---------- ДРУЗЬЯ ---------- */
 function renderFriends(){
@@ -2714,17 +2758,20 @@ document.addEventListener('keydown',e=>{
       fileInput.value='';
     });
 
-    ov.querySelector('.admin-send').addEventListener('click',()=>{
+    const sendBtn=ov.querySelector('.admin-send');
+    sendBtn.addEventListener('click',async()=>{
       const msg=(ov.querySelector('#admMsg').value||'').trim();
       if(!adm.reason){toast('Выберите причину обращения',3000);return}
       if(!adm.urgency){toast('Выберите срочность обращения',3000);return}
       if(!msg&&!adm.file){toast('Напишите сообщение или прикрепите файл',3000);return}
-      /* Этап 2 (подключим позже): доставка обращения в личные сообщения администрации.
-         Пока форма принимает обращение и подтверждает отправку. */
+      sendBtn.disabled=true;sendBtn.textContent='Отправляем…';
+      const ok=await sendSupportAppeal(adm.reason,adm.urgency,msg,adm.file);
+      sendBtn.disabled=false;sendBtn.textContent='Отправить';
+      if(!ok)return;
       ov.querySelectorAll('.admin-field,.admin-actions').forEach(el=>el.hidden=true);
       ov.querySelector('#admDone').hidden=false;
-      toast('Обращение отправлено');
-      setTimeout(()=>{if(document.body.contains(ov))ov.remove()},3200);
+      toast('Обращение отправлено — оно появится в разделе «Сообщения»',4200);
+      setTimeout(()=>{if(document.body.contains(ov))ov.remove()},3400);
     });
   }
 })();
