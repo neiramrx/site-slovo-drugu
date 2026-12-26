@@ -1003,3 +1003,13 @@ body.light #lightbox #lbInputBar{background:rgba(255,255,255,.96)}
 @media(max-width:900px){
   #lightbox .lb-side{max-height:60vh}
 }
+
+/* ==== ПАНЕЛЬ ВИДЕО ВСЕГДА ВИДНА ПОЛНОСТЬЮ ==== */
+#lightbox #lbShell{max-height:96vh}
+#lightbox.lb-wide #lbMedia video,
+#lightbox.lb-wide #lbMedia canvas{max-height:calc(96vh - 110px)}
+#lightbox .vctrl{bottom:14px}
+@media(max-width:640px){
+  #lightbox.lb-wide #lbMedia video,
+  #lightbox.lb-wide #lbMedia canvas{max-height:calc(94vh - 110px)}
+}
