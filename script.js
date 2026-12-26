@@ -1109,7 +1109,7 @@ $('#sendBtn').addEventListener('click',sendMsg);
 $('#msgInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendMsg()});
 
 /* ---------- ОБРАЩЕНИЯ К АДМИНИСТРАЦИИ (этап 2: живая доставка) ---------- */
-const ADMIN_ID='SD-____'; /* ← впишите сюда свой ID из профиля (SD-XXXX) */
+const ADMIN_ID='SD-Q84E'; /* ← впишите сюда свой ID из профиля (SD-XXXX) */
 const SUPP_ICO='🛡';
 const isSuppKey=k=>String(k).slice(0,5)==='supp_';
 function isAdminMe(){const m=me();return !!(m&&ADMIN_ID&&m.uidCode===ADMIN_ID)}
