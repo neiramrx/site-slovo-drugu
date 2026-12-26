@@ -539,7 +539,7 @@ function postCard(p){
   if(p.attach){
     if(p.attach.type==='photo'&&p.attach.src) attHtml='<img class="post-attach" src="'+p.attach.src+'" alt="" title="Нажмите, чтобы открыть">';
     else if(p.attach.type==='video'&&p.attach.src) attHtml='<div class="video-wrap"><video controls class="post-attach-file" src="'+p.attach.src+'"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div>';
-    else if(p.attach.type==='music'&&p.attach.src) attHtml='<audio controls class="post-attach-audio" src="'+p.attach.src+'"></audio>';
+    else if(p.attach.type==='music'&&p.attach.src) attHtml='<div class="track post-audio-row" data-src="'+p.attach.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(p.attach.name||'Трек')+'</div><div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div></div>';
   }
   const mine=session&&p.authorId===session;
   el.innerHTML=
@@ -570,6 +570,8 @@ function postCard(p){
   if(pa)pa.addEventListener('click',()=>openGallery([pa.src],0,{post:p}));
   const pv=el.querySelector('.video-expand');
   if(pv)pv.addEventListener('click',()=>openVideo(p.attach.src,{post:p}));
+  const par=el.querySelector('.post-audio-row');
+  if(par&&p.attach.src)bindPlayer(par,p.attach.src,p.attach.name||'Трек');
   el.querySelector('[data-a=like]').addEventListener('click',()=>{
     if(!session){openAuth();return}
     const i=liked.indexOf(p.id);

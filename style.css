@@ -1012,3 +1012,24 @@ body.light #lightbox #lbInputBar{background:rgba(255,255,255,.96)}
   color:#fff;font-size:12px;padding:4px 12px;border-radius:16px;white-space:nowrap;pointer-events:none}
 #lightbox .lb-counter:empty{display:none}
 .lb-shell:fullscreen #lbCounter{display:none}
+
+
+/* ==== ЕДИНЫЙ СТИЛЬ НАТИВНЫХ ЭЛЕМЕНТОВ (тёмная схема браузера) ==== */
+:root{color-scheme:dark}
+body.light{color-scheme:light}
+select{
+  font:inherit; color:var(--text); background:var(--panel2);
+  border:1px solid var(--border); border-radius:10px; padding:10px 12px; outline:none; cursor:pointer;
+}
+select:focus{border-color:var(--accent2)}
+select option{background:var(--panel2); color:var(--text)}
+
+/* ==== ПЛЕЕР ТРЕКА В ЛЕНТЕ (как в разделе «Музыка») ==== */
+.post-audio-row{
+  margin:2px 0 12px; padding:10px 14px;
+  background:var(--panel2); border:1px solid var(--border); border-radius:12px;
+}
+.post-audio-row .play-btn{width:36px; height:36px; font-size:14px}
+.post-audio-row .track-title{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.post-audio-row .t-bar{margin-top:8px}
+.post-audio-row .t-time{margin-top:5px}
