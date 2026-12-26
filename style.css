@@ -985,3 +985,21 @@ body.light #lightbox #lbInputBar{background:rgba(255,255,255,.96)}
   #lightbox.lb-wide #lbFrame{height:min(94vh,1400px);border-radius:16px}
   #lightbox.lb-wide #lbMedia video,#lightbox.lb-wide #lbMedia canvas{max-height:calc(94vh - 76px)}
 }
+
+/* ==== КОММЕНТАРИИ В ПАНЕЛИ ЛАЙТБОКСА ==== */
+#lightbox .lb-comments{margin-top:auto;padding-top:10px}
+#lightbox .lb-side .lb-side-note{margin-top:0;padding-top:12px}
+#lightbox .lb-input-block{margin-top:10px}
+#lightbox .lb-input-row{display:flex;align-items:center;gap:6px}
+#lightbox .lb-input-row input{flex:1 1 auto;height:38px;min-width:0}
+#lightbox .lb-input-row .lb-attach,#lightbox .lb-input-row .emoji-btn{flex:0 0 auto;background:transparent;border:1px solid var(--border);border-radius:10px;padding:0 9px;font-size:16px;cursor:pointer}
+#lightbox .lb-input-row .lb-send{flex:0 0 auto;background:var(--accent2);color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:13px;cursor:pointer}
+#lightbox .lb-attach-chip{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:4px 8px;max-width:100%}
+#lightbox .lb-attach-chip[hidden]{display:none}
+#lightbox .lb-attach-chip img{height:34px;border-radius:6px}
+#lightbox .lb-attach-chip .attach-x{margin-left:auto;background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:13px}
+#lightbox .comment-img{display:block;max-width:100%;max-height:180px;border-radius:8px;margin-top:6px;cursor:zoom-in}
+#lightbox .lb-no-comments{margin-bottom:8px}
+@media(max-width:900px){
+  #lightbox .lb-side{max-height:60vh}
+}
