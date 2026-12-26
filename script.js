@@ -145,6 +145,19 @@ function capWords(s){s=(s||'').trim().replace(/\s+/g,' ');return s?s.split(' ').
 function capFirst(s){s=(s||'').trim();return s?s.charAt(0).toUpperCase()+s.slice(1):''}
 function fmtDate(s){if(!s)return '';const d=new Date(s);return isNaN(d)?s:d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ---------- ЛИЧНЫЙ ID ПОЛЬЗОВАТЕЛЯ (SD-XXXX) ----------
+   Выдаётся один раз при регистрации (или при первом входе, если ID ещё нет),
+   хранится в учётке в базе и остаётся постоянным при смене ника или почты. */
+const UID_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function makeUserId(){
+  for(let a=0;a<50;a++){
+    let s='SD-';
+    for(let i=0;i<4;i++)s+=UID_CHARS[Math.floor(Math.random()*UID_CHARS.length)];
+    if(!users.find(u=>u.uidCode===s))return s;
+  }
+  return 'SD-'+Date.now().toString(36).toUpperCase().slice(-4);
+}
 const pairKey=(a,b)=>[a,b].sort((x,y)=>x-y).join('_');
 const peerOf=k=>+k.split('_').find(x=>+x!==session);
 const local={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return (v===null||v===undefined)?d:v}catch(e){return d}},set(k,v){localStorage.setItem(k,JSON.stringify(v))}};
@@ -362,7 +375,9 @@ async function loadCloud(){
   users=site.users; posts=site.posts||[]; comms=site.comms||[];
   gMusic=site.gmusic||[];
   users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}});
-  if(migrateGTracks()||cleanAudioNames())await kvSet('site',{users,posts,comms,gmusic:gMusic});
+  let uidAssigned=false;
+  users.forEach(u=>{if(!u.uidCode){u.uidCode=makeUserId();uidAssigned=true}});
+  if(migrateGTracks()||cleanAudioNames()||uidAssigned)await kvSet('site',{users,posts,comms,gmusic:gMusic});
   session=local.get('sf_session',null);
   if(session && !users.find(u=>u.id===session)) session=null;
   if(session){
@@ -1361,7 +1376,8 @@ function renderProfile(){
       ['Образование',u.edu],['Работа',u.job],['Хобби',u.hobby],['Интересы',u.ints],['Цели',u.goals]];
     infoEl.innerHTML=rows.filter(r=>r[1]).map(r=>'<b>'+r[0]+':</b> '+escapeHTML(String(r[1]))).join('<br>')+
       '<br><b>О себе:</b> '+escapeHTML(u.bio||'нажмите «Редактировать» и расскажите о себе')+
-      (self?'<br><b>Почта:</b> '+escapeHTML(u.email):'');
+      (self?'<br><b>Почта:</b> '+escapeHTML(u.email):'')+
+      (self?'<div class="uid-row"><span class="uid-lab">Ваш ID:</span><span class="uid-val">'+escapeHTML(u.uidCode||'—')+'</span><button type="button" class="uid-copy" data-uid="'+escapeHTML(u.uidCode||'')+'">📋 Скопировать</button></div>':'');
     $('#editProfileBtn').hidden=!self;$('#avatarAddBtn').hidden=!self;
     $('#mediaRow').hidden=false;$('#wallAddBtn').hidden=!self;
     if(!self)$('#profileEdit').hidden=true;
@@ -1576,6 +1592,8 @@ function renderSettings(){
   $('#setName').value=u?u.name:'';
   $('#setCity').value=u?(u.city||''):'';
   $('#setBio').value=u?(u.bio||''):'';
+  const urow=$('#uidRow');
+  if(urow){urow.hidden=!u;$('#setId').textContent=u?(u.uidCode||'—'):'—';$('#copyUidBtn').dataset.uid=u?(u.uidCode||''):'';}
 }
 $('#saveSettings').addEventListener('click',()=>{
   const u=me();if(!u){openAuth();return}
@@ -1585,6 +1603,26 @@ $('#saveSettings').addEventListener('click',()=>{
   saveAll();updateHeader();toast('Настройки сохранены');viewUserId=null;showView('profile');
 });
 $('#settingsLogout').addEventListener('click',logout);
+
+/* ---------- КОПИРОВАНИЕ ID ПОЛЬЗОВАТЕЛЯ ---------- */
+function fallbackCopy(text,done){
+  const ta=document.createElement('textarea');
+  ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');done()}catch(e){toast('Не удалось скопировать — выделите ID вручную')}
+  ta.remove();
+}
+document.addEventListener('click',e=>{
+  const btn=e.target.closest('.uid-copy');
+  if(!btn)return;
+  const row=btn.closest('.uid-row');
+  const v=btn.dataset.uid||(row&&row.querySelector('.uid-val')?row.querySelector('.uid-val').textContent:'');
+  if(!v){toast('ID пока не выдан — обновите страницу');return}
+  const done=()=>toast('ID скопирован: '+v);
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(v).then(done,()=>fallbackCopy(v,done));
+  else fallbackCopy(v,done);
+});
 
 /* ---------- АВТОРИЗАЦИЯ (через общую базу) ---------- */
 function openAuth(){$('#authModal').classList.add('open')}
@@ -1611,9 +1649,9 @@ $('#regForm').addEventListener('submit',async e=>{
   if(!cloudBooted){toast('Подключаюсь к базе — попробуйте через несколько секунд');return}
   const name=$('#regName').value.trim(),email=$('#regEmail').value.trim().toLowerCase(),pass=$('#regPass').value;
   if(users.find(x=>(x.email||'').toLowerCase()===email)){toast('Эта почта уже зарегистрирована');return}
-  const u={id:Date.now(),name,email,pass,color:PALETTE[users.length%PALETTE.length],city:'',bio:'',media:{photos:[],videos:[],audio:[],thoughts:[]}};
+  const u={id:Date.now(),name,email,pass,color:PALETTE[users.length%PALETTE.length],uidCode:makeUserId(),city:'',bio:'',media:{photos:[],videos:[],audio:[],thoughts:[]}};
   users.push(u);
-  await kvSet('site',{users,posts,comms});
+  await kvSet('site',{users,posts,comms,gmusic:gMusic});
   session=u.id;local.set('sf_session',session);local.set('sf_self',u);
   await kvSet('user:'+session,{friends:[],requests:[],sent:[],joined:[],liked:[],bookmarked:[],reposted:[],notifSeen:false,readMap:{},chatKeys:[]});
   friends=[];requests=[];sent=[];joined=[];liked=[];bookmarked=[];reposted=[];readMap={};chatKeys=[];notifSeen=false;
