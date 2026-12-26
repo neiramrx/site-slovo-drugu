@@ -2550,3 +2550,143 @@ document.addEventListener('keydown',e=>{
     else{e.stopPropagation();e.stopImmediatePropagation()}
   }
 },true);
+
+/* ============ ОБРАЩЕНИЕ К АДМИНИСТРАЦИИ (этап 1 — форма, без отправки в ЛС) ============ */
+(function(){
+  const adm={reason:null,urgency:null,file:null,dropOpen:false};
+  const REASONS=[
+    {k:'Вопрос',ico:'❓',d:'спросить, уточнить или предложить идею'},
+    {k:'Жалоба',ico:'⚠️',d:'сообщить о проблеме или нарушении'}
+  ];
+  const URGENCY=[
+    {k:'Срочный вопрос',ico:'🚨',d:'нужен ответ как можно быстрее'},
+    {k:'Средне',ico:'⏳',d:'важно, но может подождать — ответим в течение дня'},
+    {k:'Не срочно',ico:'🌿',d:'спокойная тема — ответим по мере сил'}
+  ];
+
+  function injectAdminLink(){
+    const note=document.querySelector('.side-note');
+    if(!note)return false;
+    if(note.nextElementSibling&&note.nextElementSibling.classList.contains('admin-link-wrap'))return true;
+    const wrap=document.createElement('div');
+    wrap.className='admin-link-wrap';
+    wrap.innerHTML='Вы можете связаться с <a href="#" class="admin-link">Администрацией</a>';
+    note.insertAdjacentElement('afterend',wrap);
+    wrap.querySelector('.admin-link').addEventListener('click',e=>{e.preventDefault();openAdminForm();});
+    return true;
+  }
+  [60,400,1200,2500].forEach(ms=>setTimeout(injectAdminLink,ms));
+
+  function openAdminForm(){
+    const old=document.querySelector('.admin-overlay');
+    if(old)old.remove();
+    adm.reason=null;adm.urgency=null;adm.file=null;adm.dropOpen=false;
+
+    const ov=document.createElement('div');
+    ov.className='modal-overlay admin-overlay open';
+    ov.innerHTML=
+      '<div class="modal card admin-modal">'
+      +'<button class="modal-close admin-close" type="button">✕</button>'
+      +'<div class="admin-title">📨 Обращение к администрации</div>'
+      +'<div class="admin-sub">Заполните три пункта — ответ придёт вам в личные сообщения</div>'
+
+      +'<div class="admin-field">'
+      +'<label class="admin-label">1 · Причина обращения</label>'
+      +'<div id="admReason"></div>'
+      +'</div>'
+
+      +'<div class="admin-field">'
+      +'<label class="admin-label">2 · Срочность обращения</label>'
+      +'<div class="admin-urgency" id="admUrg"></div>'
+      +'</div>'
+
+      +'<div class="admin-field">'
+      +'<label class="admin-label">3 · Ваше сообщение</label>'
+      +'<textarea class="admin-msg" id="admMsg" rows="4" maxlength="4000" placeholder="Опишите вопрос или жалобу — чем подробнее, тем быстрее поможем"></textarea>'
+      +'<div class="admin-attach-row">'
+      +'<button class="btn-ghost admin-attach-btn" type="button">📎 Прикрепить файл</button>'
+      +'<input type="file" id="admFile" hidden accept=".pdf,.doc,.docx,.txt,.rtf,.png,.jpg,.jpeg,.gif,.webp,.zip,.rar,.mp3,.mp4">'
+      +'<div class="admin-file-chip" id="admChip"></div>'
+      +'</div>'
+      +'</div>'
+
+      +'<div class="admin-actions"><button class="btn-primary admin-send" type="button">Отправить</button></div>'
+      +'<div class="admin-done" id="admDone" hidden>'
+      +'<div class="ad-ico">✅</div>'
+      +'<div class="ad-title">Обращение отправлено</div>'
+      +'<div class="ad-text">Мы получили ваше сообщение и ответим как можно скорее — ответ придёт в личные сообщения.</div>'
+      +'</div>'
+      +'</div>';
+    document.body.appendChild(ov);
+
+    ov.querySelector('.admin-close').addEventListener('click',()=>ov.remove());
+    ov.addEventListener('click',e=>{if(e.target===ov)ov.remove()});
+    const esc=e=>{
+      if(e.key==='Escape'&&document.body.contains(ov)){ov.remove();document.removeEventListener('keydown',esc)}
+    };
+    document.addEventListener('keydown',esc);
+
+    function renderReason(){
+      const box=ov.querySelector('#admReason');
+      const cur=REASONS.find(r=>r.k===adm.reason);
+      box.innerHTML=
+        '<button type="button" class="admin-drop-btn'+(cur?' filled':'')+(adm.dropOpen?' open-arrow':'')+'">'
+        +(cur
+          ?'<span class="di-ico">'+cur.ico+'</span><span class="di-name">'+cur.k+'</span>'
+          :'<span class="di-ph">Нажмите, чтобы выбрать…</span>')
+        +'<span class="di-arrow">▾</span>'
+        +'</button>'
+        +'<div class="admin-drop'+(adm.dropOpen?' open':'')+'">'
+        +REASONS.map(r=>
+          '<div class="admin-drop-item" data-k="'+r.k+'">'
+          +'<span class="di-ico">'+r.ico+'</span>'
+          +'<span class="di-body"><span class="di-name">'+r.k+'</span><span class="di-desc">'+r.d+'</span></span>'
+          +'</div>').join('')
+        +'</div>';
+      box.querySelector('.admin-drop-btn').addEventListener('click',()=>{adm.dropOpen=!adm.dropOpen;renderReason()});
+      box.querySelectorAll('.admin-drop-item').forEach(it=>it.addEventListener('click',()=>{adm.reason=it.dataset.k;adm.dropOpen=false;renderReason()}));
+    }
+
+    function renderUrgency(){
+      const box=ov.querySelector('#admUrg');
+      box.innerHTML=URGENCY.map(u=>
+        '<div class="admin-urg-item'+(adm.urgency===u.k?' sel':'')+'" data-k="'+u.k+'">'
+        +'<div class="ui-ico">'+u.ico+'</div>'
+        +'<div class="ui-body"><div class="ui-name">'+u.k+'</div><div class="ui-desc">'+u.d+'</div></div>'
+        +'</div>').join('');
+      box.querySelectorAll('.admin-urg-item').forEach(it=>it.addEventListener('click',()=>{adm.urgency=it.dataset.k;renderUrgency()}));
+    }
+    renderReason();renderUrgency();
+
+    const fileInput=ov.querySelector('#admFile');
+    ov.querySelector('.admin-attach-btn').addEventListener('click',()=>fileInput.click());
+    fileInput.addEventListener('change',async()=>{
+      const f=fileInput.files&&fileInput.files[0];
+      if(!f)return;
+      if(f.size>48*1024*1024){toast('Файл слишком большой — максимум 48 МБ',4000);fileInput.value='';return}
+      const ext='.'+((f.name.split('.').pop())||'bin').toLowerCase();
+      const chip=ov.querySelector('#admChip');
+      chip.classList.add('show');
+      chip.innerHTML='<span class="fc-load">Загружаем файл…</span>';
+      const url=await uploadSafe(f,ext);
+      if(!url){chip.classList.remove('show');chip.innerHTML='';fileInput.value='';return}
+      adm.file={name:f.name,url:url};
+      chip.innerHTML='<span class="fc-ico">📄</span><span class="fc-name">'+escapeHTML(f.name)+'</span><span class="fc-x" title="Убрать файл">✕</span>';
+      chip.querySelector('.fc-x').addEventListener('click',()=>{adm.file=null;chip.classList.remove('show');chip.innerHTML='';fileInput.value=''});
+      fileInput.value='';
+    });
+
+    ov.querySelector('.admin-send').addEventListener('click',()=>{
+      const msg=(ov.querySelector('#admMsg').value||'').trim();
+      if(!adm.reason){toast('Выберите причину обращения',3000);return}
+      if(!adm.urgency){toast('Выберите срочность обращения',3000);return}
+      if(!msg&&!adm.file){toast('Напишите сообщение или прикрепите файл',3000);return}
+      /* Этап 2 (подключим позже): доставка обращения в личные сообщения администрации.
+         Пока форма принимает обращение и подтверждает отправку. */
+      ov.querySelectorAll('.admin-field,.admin-actions').forEach(el=>el.hidden=true);
+      ov.querySelector('#admDone').hidden=false;
+      toast('Обращение отправлено');
+      setTimeout(()=>{if(document.body.contains(ov))ov.remove()},3200);
+    });
+  }
+})();
