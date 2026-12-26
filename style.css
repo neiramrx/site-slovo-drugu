@@ -986,30 +986,29 @@ body.light #lightbox #lbInputBar{background:rgba(255,255,255,.96)}
   #lightbox.lb-wide #lbMedia video,#lightbox.lb-wide #lbMedia canvas{max-height:calc(94vh - 76px)}
 }
 
-/* ==== КОММЕНТАРИИ В ПАНЕЛИ ЛАЙТБОКСА ==== */
-#lightbox .lb-comments{margin-top:auto;padding-top:10px}
-#lightbox .lb-side .lb-side-note{margin-top:0;padding-top:12px}
-#lightbox .lb-input-block{margin-top:10px}
-#lightbox .lb-input-row{display:flex;align-items:center;gap:6px}
-#lightbox .lb-input-row input{flex:1 1 auto;height:38px;min-width:0}
-#lightbox .lb-input-row .lb-attach,#lightbox .lb-input-row .emoji-btn{flex:0 0 auto;background:transparent;border:1px solid var(--border);border-radius:10px;padding:0 9px;font-size:16px;cursor:pointer}
-#lightbox .lb-input-row .lb-send{flex:0 0 auto;background:var(--accent2);color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:13px;cursor:pointer}
-#lightbox .lb-attach-chip{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:4px 8px;max-width:100%}
-#lightbox .lb-attach-chip[hidden]{display:none}
-#lightbox .lb-attach-chip img{height:34px;border-radius:6px}
-#lightbox .lb-attach-chip .attach-x{margin-left:auto;background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:13px}
-#lightbox .comment-img{display:block;max-width:100%;max-height:180px;border-radius:8px;margin-top:6px;cursor:zoom-in}
-#lightbox .lb-no-comments{margin-bottom:8px}
-@media(max-width:900px){
-  #lightbox .lb-side{max-height:60vh}
+/* ===== ВЫБОР МУЗЫКИ ДЛЯ ЗАПИСИ ===== */
+.mp-overlay .modal{width:min(560px,94vw)}
+.mp-title{font-size:17px;font-weight:700;margin-bottom:12px}
+.mp-search{margin-bottom:8px}
+.mp-search input{width:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:9px 12px;color:var(--text);font-size:13px;outline:none}
+.mp-search input:focus{border-color:var(--accent)}
+.mp-list{max-height:46vh;overflow-y:auto;padding-right:4px}
+.mp-list .track{padding:8px 4px}
+.mp-attach{flex:0 0 auto;padding:7px 12px;font-size:12px;border-radius:10px}
+.mp-device{display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 12px;border:1px dashed var(--border);border-radius:14px;margin-top:8px;text-align:center}
+.mp-device[hidden]{display:none}
+.mp-device-hint{font-size:13px;color:var(--muted)}
+.mp-device .mp-choose{padding:9px 18px}
+#feedAttachInfo{margin:8px 12px 0}
+@media(max-width:640px){
+  .mp-overlay .modal{width:96vw}
+  .mp-list{max-height:42vh}
+  .mp-attach{padding:9px 14px}
 }
 
-/* ==== ПАНЕЛЬ ВИДЕО ВСЕГДА ВИДНА ПОЛНОСТЬЮ ==== */
-#lightbox #lbShell{max-height:96vh}
-#lightbox.lb-wide #lbMedia video,
-#lightbox.lb-wide #lbMedia canvas{max-height:calc(96vh - 110px)}
-#lightbox .vctrl{bottom:14px}
-@media(max-width:640px){
-  #lightbox.lb-wide #lbMedia video,
-  #lightbox.lb-wide #lbMedia canvas{max-height:calc(94vh - 110px)}
-}
+/* ===== СЧЁТЧИК ПРОСМОТРЩИКА: за рамку, закреплён снизу ===== */
+#lightbox #lbCounter{bottom:auto;top:calc(100% - 14px);left:50%;transform:translateX(-50%);z-index:6;
+  background:rgba(15,18,28,.92);border:1px solid rgba(139,92,246,.45);
+  color:#fff;font-size:12px;padding:4px 12px;border-radius:16px;white-space:nowrap;pointer-events:none}
+#lightbox .lb-counter:empty{display:none}
+.lb-shell:fullscreen #lbCounter{display:none}

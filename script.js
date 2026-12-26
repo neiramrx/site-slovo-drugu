@@ -732,17 +732,127 @@ function decorateFeedCard(card,p){
 }
 /* ---------- КОМПОЗЕР ---------- */
 $('#publishBtn').addEventListener('click',()=>{
-  const ta=$('#postText');const text=ta.value.trim();
-  if(!text){toast('Напишите что-нибудь сначала');return}
   if(!session){openAuth();toast('Войдите, чтобы публиковать');return}
-  const p={id:uid(),authorId:session,text,time:Date.now(),likes:0,reposts:0,comments:[],place:'feed'};
-  posts.push(p); saveAll(); ta.value=''; toast('Опубликовано!'); showView('feed');
+  const ta=$('#postText');const text=ta.value.trim();
+  if(!text&&!feedAttach){toast('Напишите что-нибудь или прикрепите музыку');return}
+  const p={id:uid(),authorId:session,text,time:Date.now(),likes:0,reposts:0,comments:[],place:'feed',
+    attach:feedAttach?{...feedAttach}:null};
+  posts.push(p); saveAll(); ta.value='';
+  feedAttach=null; showFeedAttach();
+  toast('Опубликовано!'); showView('feed');
 });
 $$('.composer .chip').forEach(b=>b.addEventListener('click',()=>{
-  if(b.dataset.act==='photo'&&session){mediaFilePick('photos');toast('Выберите фото — оно попадёт в раздел «Фотографии»')}
-  else if(!session){openAuth()}
-  else if(b.dataset.act!=='photo')toast('Раздел «'+({music:'🎵 Музыка',poll:'📊 Опрос'})[b.dataset.act]+'» скоро появится');
+  if(!session){openAuth();return}
+  if(b.dataset.act==='photo'){mediaFilePick('photos');toast('Выберите фото — оно попадёт в раздел «Фотографии»')}
+  else if(b.dataset.act==='music'){openMusicPicker()}
+  else if(b.dataset.act==='poll')toast('Опросы скоро появятся');
 }));
+
+/* ---------- ВЫБОР МУЗЫКИ ДЛЯ ЗАПИСИ (Новости) ---------- */
+let feedAttach=null, mpOverlay=null;
+function showFeedAttach(){
+  let box=document.getElementById('feedAttachInfo');
+  if(!box){
+    const cmp=document.querySelector('.composer');
+    if(!cmp)return;
+    box=document.createElement('div');box.id='feedAttachInfo';box.hidden=true;
+    cmp.insertBefore(box,cmp.querySelector('.composer-actions'));
+  }
+  if(!feedAttach){box.hidden=true;box.innerHTML='';return}
+  box.hidden=false;
+  box.innerHTML='<span class="attach-chip">🎵 Музыка · '+escapeHTML(feedAttach.name||'трек')+'<button type="button" class="attach-x" title="Убрать трек">✕</button></span>';
+  box.querySelector('.attach-x').addEventListener('click',()=>{feedAttach=null;showFeedAttach()});
+}
+function mpRow(tr,mine){
+  const row=document.createElement('div');row.className='track mp-track';
+  row.innerHTML='<button class="play-btn">▶</button>'+
+    '<div class="track-mid"><div class="track-title">'+escapeHTML(tr.name||'Трек')+'</div>'+
+    '<div class="track-artist">'+escapeHTML(mine?'Ваш плейлист':(tr.ownerName||''))+'</div>'+
+    '<div class="t-bar"><div class="t-fill"></div></div>'+
+    '<div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+
+    '<button class="mp-attach btn-primary" title="Прикрепить к записи">Прикрепить</button>';
+  bindPlayer(row,tr.src,tr.name||'Трек');
+  row.querySelector('.mp-attach').addEventListener('click',()=>{
+    if(!session){openAuth();return}
+    feedAttach={type:'music',src:tr.src,name:tr.name||'Трек'};
+    showFeedAttach();closeMusicPicker();
+    toast('Трек прикреплён к записи');
+  });
+  return row;
+}
+function mpRenderList(){
+  const tab=mpOverlay.dataset.tab||'global';
+  const list=mpOverlay.querySelector('.mp-list');
+  const q=(mpOverlay.querySelector('.mp-search input').value||'').toLowerCase();
+  list.innerHTML='';
+  let src;
+  if(tab==='mine'){
+    const m=me();src=(m&&m.media&&m.media.audio)||[];
+  }else src=gMusic;
+  const rows=src.filter(t=>((t.name||'')+' '+(t.ownerName||'')).toLowerCase().includes(q));
+  if(!rows.length){
+    const e=document.createElement('div');e.className='card empty';
+    e.textContent=tab==='mine'?'В вашем плейлисте пока нет треков':'В общем списке пока нет треков';
+    list.appendChild(e);return;
+  }
+  rows.forEach(tr=>list.appendChild(mpRow(tr,tab==='mine')));
+}
+function openMusicPicker(){
+  if(!session){openAuth();toast('Войдите, чтобы прикреплять музыку');return}
+  if(!mpOverlay){
+    mpOverlay=document.createElement('div');mpOverlay.className='modal-overlay mp-overlay';
+    mpOverlay.innerHTML=
+      '<div class="modal card mp-modal">'+
+        '<button class="modal-close mp-close" title="Закрыть">✕</button>'+
+        '<div class="mp-title">Прикрепить музыку</div>'+
+        '<div class="modal-tabs mp-tabs">'+
+          '<button class="tab-btn active" data-mp="global">Общая музыка</button>'+
+          '<button class="tab-btn" data-mp="mine">Моя музыка</button>'+
+          '<button class="tab-btn" data-mp="device">С устройства</button>'+
+        '</div>'+
+        '<div class="mp-search"><input type="text" placeholder="Поиск по названию..."></div>'+
+        '<div class="mp-list"></div>'+
+        '<div class="mp-device" hidden>'+
+          '<div class="mp-device-hint">Выберите аудиофайл (MP3, WAV, OGG, M4A) до 48 МБ — он прикрепится к записи.</div>'+
+          '<button class="mp-choose btn-primary">Выбрать файл</button>'+
+          '<input type="file" accept="audio/*" hidden>'+
+        '</div>'+
+      '</div>';
+    document.body.appendChild(mpOverlay);
+    mpOverlay.addEventListener('click',e=>{if(e.target===mpOverlay)closeMusicPicker()});
+    mpOverlay.querySelector('.mp-close').addEventListener('click',closeMusicPicker);
+    mpOverlay.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click',()=>{
+      mpOverlay.dataset.tab=b.dataset.mp;
+      mpOverlay.querySelectorAll('.tab-btn').forEach(x=>x.classList.toggle('active',x===b));
+      const dev=mpOverlay.querySelector('.mp-device'),search=mpOverlay.querySelector('.mp-search'),list=mpOverlay.querySelector('.mp-list');
+      if(b.dataset.mp==='device'){dev.hidden=false;search.hidden=true;list.innerHTML=''}
+      else{dev.hidden=true;search.hidden=false;mpRenderList()}
+    }));
+    mpOverlay.querySelector('.mp-search input').addEventListener('input',mpRenderList);
+    const fileInp=mpOverlay.querySelector('input[type=file]');
+    mpOverlay.querySelector('.mp-choose').addEventListener('click',()=>fileInp.click());
+    fileInp.addEventListener('change',async()=>{
+      const f=fileInp.files[0];fileInp.value='';
+      if(!f)return;
+      if(f.size>48*1024*1024){toast('Файл больше 48 МБ — выберите поменьше');return}
+      if(!/audio\//.test(f.type||'')&&!/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name)){toast('Выберите аудиофайл');return}
+      toast('Загружаю трек...');
+      const url=await uploadSafe(f,extOf(f));
+      if(!url)return;
+      feedAttach={type:'music',src:url,name:stripExt(f.name)};
+      showFeedAttach();closeMusicPicker();
+      toast('Трек прикреплён к записи');
+    });
+  }
+  mpOverlay.dataset.tab='global';
+  mpOverlay.querySelectorAll('.tab-btn').forEach(x=>x.classList.toggle('active',x.dataset.mp==='global'));
+  mpOverlay.querySelector('.mp-search').hidden=false;
+  mpOverlay.querySelector('.mp-search input').value='';
+  mpOverlay.querySelector('.mp-device').hidden=true;
+  mpRenderList();
+  mpOverlay.classList.add('open');
+}
+function closeMusicPicker(){if(mpOverlay)mpOverlay.classList.remove('open')}
 
 /* ---------- БЕГУЩАЯ СТРОКА: друзья и сообщества ---------- */
 function genderVerb(u,act){const g=((u&&u.gender)||'').toLowerCase();return act+(g.indexOf('жен')===0?'а':'')}
@@ -1982,7 +2092,15 @@ function lbRender(){
   }
   const multi=lbItems.length>1&&!lbVideo;
   $('#lbPrev').hidden=!multi;$('#lbNext').hidden=!multi;
-  $('#lbCounter').textContent=multi?(lbIdx+1)+' / '+lbItems.length:'';
+  let cnt='';
+  if(lbVideo){
+    const o=lbCtx&&lbCtx.owner;
+    if(o&&o.media&&Array.isArray(o.media.video)&&o.media.video.length){
+      const i=o.media.video.findIndex(x=>sameUrl(x.src,lbItems[lbIdx]));
+      if(i>=0)cnt='Видео '+(i+1)+' из '+o.media.video.length;
+    }
+  }else cnt=multi?(lbIdx+1)+' / '+lbItems.length:'';
+  $('#lbCounter').textContent=cnt;
   renderLbSide();
 }
 function openGallery(items,idx,ctx){
@@ -2285,83 +2403,47 @@ async function saveMcomms(){
   try{await kvSet('mcomms',mcommsCache)}
   catch(e){toast('Нет связи с базой — изменения не сохранились')}
 }
-
-/* ---------- КОММЕНТАРИИ В ПАНЕЛИ ЛАЙТБОКСА ---------- */
-function lbInputRowHTML(){
-  return '<input type="text" placeholder="Написать комментарий..." autocomplete="off">'
-    +'<button type="button" class="lb-attach" title="Прикрепить картинку">📎</button>'
-    +'<button type="button" class="lb-send" title="Отправить">➤</button>';
-}
-let lbCmtTarget=null;
-function getLbCmtFile(){
-  let fi=document.getElementById('lbCmtFile');
-  if(!fi){fi=document.createElement('input');fi.type='file';fi.accept='image/*';fi.hidden=true;fi.id='lbCmtFile';document.body.appendChild(fi);}
-  return fi;
-}
-function wireLbInput(side,p,mUrl){
-  const blocks=side.querySelectorAll('.lb-input-block');
-  if(!blocks.length)return;
-  blocks.forEach(block=>{
-    if(block.dataset.ready)return;block.dataset.ready='1';
-    const row=block.querySelector('.lb-input-row');
-    const chip=block.querySelector('.lb-attach-chip');
-    const inp=row.querySelector('input');
-    const setImg=v=>{block.dataset.img=v||'';if(v){chip.hidden=false;chip.innerHTML='<img src="'+v+'" alt=""><span>Картинка прикреплена</span><button type="button" class="attach-x" title="Убрать">✕</button>';chip.querySelector('.attach-x').addEventListener('click',()=>setImg(null));}else{chip.hidden=true;chip.innerHTML='';}};
-    setImg(null);
-    row.querySelector('.lb-attach').addEventListener('click',()=>{
-      if(!session){openAuth();toast('Войдите, чтобы комментировать');return}
-      lbCmtTarget=block;const fi=getLbCmtFile();fi.value='';fi.click();
-    });
-    const send=()=>{
-      const text=inp.value.trim();
-      const img=block.dataset.img||null;
-      if(!text&&!img)return;
-      if(!session){openAuth();toast('Войдите, чтобы комментировать');return}
-      const c={uid:session,name:(me()?me().name:'Гость'),text:text,time:Date.now()};
-      if(img)c.img=img;
-      if(p){
-        openComments.add(p.id);
-        mutatePost(p.id,q=>{(q.comments=q.comments||[]).push(c)}).then(ok=>{
-          if(ok){renderLbSide();renderFeed()}
-        });
-      }else{
-        (mcommsCache[mUrl]=mcommsCache[mUrl]||[]).push(c);
-        saveMcomms();
-        renderLbSide();
-      }
-    };
-    row.querySelector('.lb-send').addEventListener('click',send);
-    inp.addEventListener('keydown',e=>{if(e.key==='Enter')send();e.stopPropagation()});
-    attachEmoji(inp,row,row.querySelector('.lb-send'));
-  });
-}
-(function(){
-  const fi=getLbCmtFile();
-  fi.addEventListener('change',async e=>{
-    const f=e.target.files[0];e.target.value='';
-    if(!f||!lbCmtTarget)return;
-    toast('Загружаю картинку...');
-    const raw=await readAsDataURL(f);
-    if(!raw){toast('Не удалось прочитать файл');return}
-    const blob=await shrinkToBlob(raw,700);
-    if(!blob){toast('Не удалось обработать изображение');return}
-    const url=await uploadSafe(blob,'.jpg');
-    if(!url){toast('Не удалось загрузить картинку');return}
-    const chip=lbCmtTarget.querySelector('.lb-attach-chip');
-    lbCmtTarget.dataset.img=url;
-    chip.hidden=false;
-    chip.innerHTML='<img src="'+url+'" alt=""><span>Картинка прикреплена</span><button type="button" class="attach-x" title="Убрать">✕</button>';
-    chip.querySelector('.attach-x').addEventListener('click',()=>{lbCmtTarget.dataset.img='';chip.hidden=true;chip.innerHTML='';});
-    toast('Картинка прикреплена');
-  });
+(function ensureLbInputBar(){
+  const fr=document.getElementById('lbFrame');if(!fr)return;
+  if(!document.getElementById('lbInputBar')){
+    const bar=document.createElement('div');bar.id='lbInputBar';bar.style.display='none';
+    fr.appendChild(bar);
+  }
 })();
-document.addEventListener('click',e=>{
-  const im=e.target.closest&&e.target.closest('.comment-img');
-  if(im)openLightbox(im.src,null);
-});
-
+function renderLbInputBar(){
+  const bar=document.getElementById('lbInputBar');if(!bar)return;
+  const ctx=lbCtx;
+  const p=(ctx&&ctx.post)?(posts.find(x=>x.id===ctx.post.id)||null):null;
+  const it=lbItems[lbIdx];
+  const mUrl=(!p&&typeof it==='string')?it:null;
+  if(!p&&!mUrl){bar.style.display='none';return}
+  bar.style.display='flex';
+  bar.innerHTML='<input type="text" placeholder="Написать комментарий..." autocomplete="off">'
+    +'<button class="lb-emoji" title="Эмодзи">🙂</button>'
+    +'<button class="lb-send" title="Отправить">➤</button>';
+  const inp=bar.querySelector('input');
+  const send=()=>{
+    const text=inp.value.trim();if(!text)return;
+    if(!session){openAuth();toast('Войдите, чтобы комментировать');return}
+    const c={uid:session,name:(me()?me().name:'Гость'),text,time:Date.now()};
+    if(p){
+      openComments.add(p.id);
+      mutatePost(p.id,q=>{(q.comments=q.comments||[]).push(c)}).then(ok=>{
+        if(ok){inp.value='';renderLbSide()}
+      });
+    }else{
+      (mcommsCache[mUrl]=mcommsCache[mUrl]||[]).push(c);
+      inp.value='';renderLbSide();
+      saveMcomms();
+    }
+  };
+  bar.querySelector('.lb-send').addEventListener('click',send);
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter')send();e.stopPropagation()});
+  attachEmoji(inp,bar,bar.querySelector('.lb-emoji'));
+}
 function renderLbSide(){
   ensureMcomms();
+  renderLbInputBar();
   const side=$('#lbSide');if(!side)return;
   const ctx=lbCtx;
   const p=(ctx&&ctx.post)?(posts.find(x=>x.id===ctx.post.id)||null):null;
@@ -2379,13 +2461,11 @@ function renderLbSide(){
       +mcs.map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid)||{name:'Гость',color:'#666'},'cmt')
-          +'<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div>'+(c.img?'<img class="comment-img" src="'+c.img+'" alt="" loading="lazy">':'')+'</div></div>'
+          +'<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'
           +(own?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')
           +'</div>';
       }).join('')
-      +'</div>'
-      +(mUrl?'<div class="lb-input-block"><div class="lb-attach-chip" hidden></div><div class="lb-input-row">'+lbInputRowHTML()+'</div></div>':'');
-    wireLbInput(side,null,mUrl);
+      +'</div>';
     side.querySelectorAll('.c-del').forEach(btn=>btn.addEventListener('click',()=>{
       const wrapc=btn.closest('.comment');const tm=+wrapc.dataset.ctime;
       askConfirm('Удалить ваш комментарий?','Удалить',()=>{
@@ -2416,13 +2496,11 @@ function renderLbSide(){
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div>'+(c.img?'<img class="comment-img" src="'+c.img+'" alt="" loading="lazy">':'')+'</div></div>'+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
           (own?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
-    '</div>'+
-    '<div class="lb-input-block"><div class="lb-attach-chip" hidden></div><div class="lb-input-row">'+lbInputRowHTML()+'</div></div>';
-  wireLbInput(side,p,null);
+    '</div>';
   enhanceLinkCards(side);
   const refresh=()=>{renderLbSide();renderFeed()};
   side.querySelector('[data-a=like]').addEventListener('click',()=>{
