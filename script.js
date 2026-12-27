@@ -270,7 +270,7 @@ async function uploadSafe(file,ext){
 }
 /* ---------- ПОЛНОЕ УДАЛЕНИЕ КОНТЕНТА: из всех мест сразу ---------- */
 function purgeMedia(cat,id){
-  const u=me();if(!u)return;
+  const u=(adminActive()&&viewUserId&&viewUserId!==session)?userById(viewUserId):me();if(!u)return;
   let f=null;
   if(cat==='thoughts'){
     const idx=+id;
@@ -528,7 +528,7 @@ function avStr(user,cls){
   return '<span class="avatar-ph '+cls+'">?</span>';
 }
 function phEl(user,cls){const d=document.createElement('span');d.className='avatar-ph '+cls;fillAvatar(d,user);return d}
-function updateHeader(){const u=me();fillAvatar($('#headerPh'),u);fillAvatar($('#composerPh'),u)}
+function updateHeader(){applyAdminMode();const u=me();fillAvatar($('#headerPh'),u);fillAvatar($('#composerPh'),u)}
 
 /* ---------- КЛИК ПО АВАТАРУ → ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ ---------- */
 function openUserProfile(id){
@@ -561,7 +561,7 @@ function postCard(p){
   const mine=session&&p.authorId===session;
   el.innerHTML=
     '<div class="post-head">'+avStr(author,'post')+
-      '<div><div class="post-name">'+escapeHTML(author.name)+'</div><div class="post-time">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+      '<div><div class="post-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div<div class="post-time">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="post-text">'+linkify(p.text)+'</div>':'')+
     (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
@@ -571,14 +571,14 @@ function postCard(p){
       '<button class="act" data-a="comment">💬 <span>'+(p.comments?p.comments.length:0)+'</span></button>'+
       '<button class="act'+(isRep?' liked':'')+'" data-a="repost">↪ <span>'+p.reposts+'</span></button>'+
       '<button class="act bm'+(isBm?' bm':'')+'" data-a="bm">🔖</button>'+
-      (mine?'<button class="act" data-a="edit" title="Редактировать запись">✏️</button><button class="act del" data-a="del" title="Удалить запись">🗑</button>':'')+
+      (mine?'<button class="act" data-a="edit" title="Редактировать запись">✏️</button>':'')+(mine||adminActive()?'<button class="act del" data-a="del" title="Удалить запись">🗑</button>':'')+
     '</div>'+
     '<div class="comment-block"'+(openComments.has(p.id)?'':' hidden')+'>'+
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+(c.edited?' · изменено':'')+'</div></div>'+
-          (own?'<span class="comment-tools"><button class="c-edit" title="Редактировать комментарий">✏️</button><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+(c.edited?' · изменено':'')+'</div></div>'+
+          (own?'<span class="comment-tools"><button class="c-edit" title="Редактировать комментарий">✏️</button></span>':(own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
       '<div class="comment-input"><input type="text" placeholder="Ваш комментарий..."><button class="btn-primary" style="padding:7px 14px;font-size:13px">OK</button></div>'+
@@ -614,7 +614,7 @@ function postCard(p){
   const delBtn=el.querySelector('[data-a=del]');
   if(delBtn)delBtn.addEventListener('click',()=>{
     askConfirm('Вы действительно хотите удалить эту запись?','Удалить',async()=>{
-      await siteMutate(s=>{s.posts=s.posts.filter(x=>x.id!==p.id);return s});
+      await siteMutate(s=>{s.posts=s.posts.filter(x=>x.id!==p.id);return s});try{if(p.attach&&p.attach.src)delStorage(p.attach.src)}catch(e){}
       liked=liked.filter(id=>id!==p.id);bookmarked=bookmarked.filter(id=>id!==p.id);reposted=reposted.filter(id=>id!==p.id);
       pushMy(); refreshAll(); updateBadges(); toast('Запись удалена');
     });
@@ -635,7 +635,7 @@ function postCard(p){
   el.querySelectorAll('.c-del').forEach(btn=>btn.addEventListener('click',()=>{
     const wrap=btn.closest('.comment');const tm=+wrap.dataset.ctime;
     askConfirm('Удалить ваш комментарий?','Удалить',async()=>{
-      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>!(c.uid===session&&c.time===tm))});
+      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>c.time!==tm)});
       if(ok)toast('Комментарий удалён');
     });
   }));
@@ -1016,7 +1016,7 @@ function notifItems(){
   requests.forEach(id=>{const u=userById(id);if(!u)return;items.push({ico:'👥',text:u.name+' хочет добавить вас в друзья',time:'недавно',go:'friends'})});
   chats.forEach(ch=>{
     const n=unreadIn(ch);if(!n)return;
-    const masked=isSuppKey(ch.key)&&!isAdminMe();
+    const masked=isSuppKey(ch.key)&&!adminActive();
     const u=masked?null:userById(ch.peer);if(!u&&!masked)return;
     const last=ch.msgs[ch.msgs.length-1];
     items.push({ico:masked?SUPP_ICO:'✉️',text:(n>1?n+' новых сообщений от ':'Новое сообщение от ')+(masked?suppTitle():u.name),time:last?ago(last.time):'',go:'chat',chat:ch.key});
@@ -1034,7 +1034,7 @@ let currentChat=null;
 function renderMessenger(){
   const dl=$('#dialogList');dl.innerHTML='';
   chats.forEach(ch=>{
-    const masked=isSuppKey(ch.key)&&!isAdminMe();
+    const masked=isSuppKey(ch.key)&&!adminActive();
     const u=userById(ch.peer);if(!u)return;
     const last=ch.msgs[ch.msgs.length-1];
     const d=document.createElement('div');
@@ -1051,7 +1051,7 @@ function renderMessenger(){
   const ch=chats.find(c=>c.key===currentChat);
   if(!ch){head.textContent='Выберите диалог';box.innerHTML='<div class="empty">Выберите собеседника слева</div>';return}
   markChatRead(ch);
-  const masked=isSuppKey(ch.key)&&!isAdminMe();
+  const masked=isSuppKey(ch.key)&&!adminActive();
   const u=userById(ch.peer);
   head.textContent=masked?suppTitle():(u?u.name:'Диалог');
   if(!masked&&isSuppKey(ch.key)&&ch.supp){const tg=document.createElement('span');tg.className='dialog-supptag head-tag';tg.textContent=suppTagText(ch.supp);head.appendChild(tg)}
@@ -1109,10 +1109,35 @@ $('#sendBtn').addEventListener('click',sendMsg);
 $('#msgInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendMsg()});
 
 /* ---------- ОБРАЩЕНИЯ К АДМИНИСТРАЦИИ (этап 2: живая доставка) ---------- */
-const ADMIN_ID='SD-Q84E'; /* ← впишите сюда свой ID из профиля (SD-XXXX) */
+const ADMIN_IDS=['SD-Q84E']; /* ← список ID админов: впишите свои ID (SD-XXXX), через запятую можно несколько */
+const ADMIN_ID=ADMIN_IDS[0]||'';
 const SUPP_ICO='🛡';
 const isSuppKey=k=>String(k).slice(0,5)==='supp_';
-function isAdminMe(){const m=me();return !!(m&&ADMIN_ID&&m.uidCode===ADMIN_ID)}
+function isAdminMe(){const m=me();return !!(m&&ADMIN_IDS.includes(m.uidCode))}
+function isAdminId(id){return !!id&&ADMIN_IDS.includes(id)}
+/* ---------- РЕЖИМ АДМИНИСТРАТОРА (плашка вкл/выкл) ---------- */
+let adminMode=local.get('adminModeOn',false)===true;
+function adminActive(){return adminMode&&isAdminMe()}
+function applyAdminMode(){document.body.classList.toggle('is-admin',adminActive());const t=document.getElementById('adminModeToggle');if(t)t.checked=adminMode;}
+function setAdminMode(v){
+  adminMode=!!v;local.set('adminModeOn',adminMode);applyAdminMode();
+  renderFeed();renderBookmarks();
+  if(viewUserId===null)renderProfile();
+  if($('#view-settings').classList.contains('active'))renderSettings();
+  toast(adminMode?'Режим администратора включён':'Режим администратора выключен — вы как обычный пользователь');
+}
+function adminBadgeHTML(u){return (adminActive()&&u&&isAdminId(u.id))?' <span class="badge-admin" title="Администратор сайта">🛡 Админ</span>':''}
+function renderAdminToggle(){
+  if(!isAdminMe())return;
+  const card=document.querySelector('#view-settings .card');
+  if(!card||document.getElementById('adminModeRow'))return;
+  const row=document.createElement('div');row.className='admin-mode-row';row.id='adminModeRow';
+  row.innerHTML='<label class="admin-switch"><input type="checkbox" id="adminModeToggle"'+(adminMode?' checked':'')+'><span class="admin-slider"></span></label>'
+    +'<div class="admin-mode-text"><b>🛡 Режим администратора</b><div class="admin-mode-sub">Включено — у вас видна плашка «Админ», доступны удаление любого контента и скрытые данные (почта, ID) в любом профиле. Выключено — вы обычный пользователь, ничего лишнего не видно.</div></div>';
+  const sr=card.querySelector('.settings-row');
+  card.insertBefore(row,sr);
+  row.querySelector('#adminModeToggle').addEventListener('change',e=>setAdminMode(e.target.checked));
+}
 function suppAdminUser(){return (ADMIN_ID&&ADMIN_ID!=='SD-____')?(users.find(u=>u.uidCode===ADMIN_ID)||null):null}
 function suppAuthorOf(k){return +String(k).slice(5)}
 function suppPeerOf(k){return isAdminMe()?suppAuthorOf(k):(suppAdminUser()?suppAdminUser().id:null)}
@@ -1214,9 +1239,9 @@ function renderCommunities(){
       '<div class="person-name">'+(isOwner?'👑 ':'')+escapeHTML(cm.name)+'</div>'+
       '<div class="person-sub" style="margin:4px 0 10px">'+(isOwner?'Ваше сообщество · вы главный администратор':'Сообщество · участников: '+((cm.members||[]).length))+'</div>'+
       (cm.desc?'<div style="font-size:13px;color:var(--muted);margin-bottom:10px">'+escapeHTML(cm.desc)+'</div>':'')+
-      (isOwner?'<button class="btn-ghost w100" data-delcomm="1">Удалить сообщество</button>'
+      ((isOwner||adminActive())?'<button class="btn-ghost w100" data-delcomm="1">Удалить сообщество</button>'
               :'<button class="'+(isMember?'btn-ghost w100':'btn-primary w100')+'">'+(isMember?'Вы участник':'Вступить')+'</button>');
-    if(isOwner)c.querySelector('[data-delcomm]').addEventListener('click',()=>{
+    if(isOwner||adminActive())c.querySelector('[data-delcomm]').addEventListener('click',()=>{
       askConfirm('Удалить сообщество «'+cm.name+'»?','Удалить',async()=>{
         await siteMutate(s=>{s.comms=s.comms.filter(x=>x.id!==cm.id);return s});
         joined=joined.filter(x=>x!==cm.id);pushMy();
@@ -1363,7 +1388,7 @@ function renderMusic(){
     const addHtml=session
       ? '<button class="track-add'+(inMine?' in-list':'')+'"'+(inMine?' title="Уже в вашем плейлисте"':' title="Добавить в свой плейлист"')+'>'+(inMine?'✓ В плейлисте':'+ Добавить')+'</button>'
       : '';
-    const delHtml=(session&&tr.owner===session)
+    const delHtml=(session&&(tr.owner===session||adminActive()))
       ? '<button class="track-x" title="Удалить трек отовсюду">✕</button>'
       : '';
     row.innerHTML='<button class="play-btn">▶</button>'+
@@ -1414,14 +1439,14 @@ function renderProfile(){
   } else {
     const self=!viewUserId||viewUserId===session;
     fillAvatar(ph,u);
-    nameEl.textContent=u.name;
+    nameEl.innerHTML=escapeHTML(u.name)+adminBadgeHTML(u);
     $('#profileStatus').textContent=self?(document.body.classList.contains('is-online')?'онлайн':'оффлайн'):'оффлайн';
     const rows=[['Отчество',u.patr],['Дата рождения',fmtDate(u.birth)],['Пол',u.gender],['Город',u.city],
       ['Образование',u.edu],['Работа',u.job],['Хобби',u.hobby],['Интересы',u.ints],['Цели',u.goals]];
     infoEl.innerHTML=rows.filter(r=>r[1]).map(r=>'<b>'+r[0]+':</b> '+escapeHTML(String(r[1]))).join('<br>')+
       '<br><b>О себе:</b> '+escapeHTML(u.bio||'нажмите «Редактировать» и расскажите о себе')+
-      (self?'<br><b>Почта:</b> '+escapeHTML(u.email):'')+
-      (self?'<div class="uid-row"><span class="uid-lab">Ваш ID:</span><span class="uid-val">'+escapeHTML(u.uidCode||'—')+'</span><button type="button" class="uid-copy" data-uid="'+escapeHTML(u.uidCode||'')+'">📋 Скопировать</button></div>':'');
+      (self||adminActive()?'<br><b>Почта:</b> '+escapeHTML(u.email)+(adminActive()&&!self?' <span class="adm-note">· видно в админ-режиме</span>':''):'')+
+      (self||adminActive()?'<div class="uid-row"><span class="uid-lab">'+(self?'Ваш ID':'ID пользователя')+':</span><span class="uid-val">'+escapeHTML(u.uidCode||'—')+'</span><button type="button" class="uid-copy" data-uid="'+escapeHTML(u.uidCode||'')+'">📋 Скопировать</button></div>':'');
     $('#editProfileBtn').hidden=!self;$('#avatarAddBtn').hidden=!self;
     $('#mediaRow').hidden=false;$('#wallAddBtn').hidden=!self;
     if(!self)$('#profileEdit').hidden=true;
@@ -1631,7 +1656,7 @@ $('#mediaFileInput').addEventListener('change',async e=>{
 });
 
 /* ---------- НАСТРОЙКИ ---------- */
-function renderSettings(){
+function renderSettings(){renderAdminToggle();
   const u=me();
   $('#setName').value=u?u.name:'';
   $('#setCity').value=u?(u.city||''):'';
@@ -1789,7 +1814,7 @@ function renderMedia(){
   if(mediaCat==='photos'){
     body=(self?'<button class="btn-primary media-add" data-add="1">Добавить фото</button>':'')+'<div class="media-grid">'+
       (u.media.photos.length
-        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div>'+(self?'<button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button>':'')+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'')+'</div>').join('')
+        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div>'+((self||adminActive())?'<button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button>':'')+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'')+'</div>').join('')
         : '<div class="empty" style="grid-column:1/-1">'+(self?'Пока нет фотографий — добавьте первую кнопкой выше':'У пользователя пока нет фотографий')+'</div>')+
       '</div>';
   } else if(mediaCat==='music'){
@@ -1801,7 +1826,7 @@ function renderMedia(){
   } else if(mediaCat==='videos'){
     body=(self?'<button class="btn-primary media-add" data-add="1">Добавить видео</button>':'')+'<div class="media-grid">'+
       (u.media.videos.length
-        ? u.media.videos.map(f=>'<div class="card media-video-card"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video>'+(self?'<button type="button" class="video-del" data-del="'+f.id+'" data-cat="videos" title="Удалить видео">✕</button>':'')+'</div><div class="video-meta"><span class="video-name">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when">'+ago(f.when)+'</span>':'')+'<button type="button" class="video-expand" title="Развернуть на весь экран">⛶</button></div></div>').join('')
+        ? u.media.videos.map(f=>'<div class="card media-video-card"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video>'+((self||adminActive())?'<button type="button" class="video-del" data-del="'+f.id+'" data-cat="videos" title="Удалить видео">✕</button>':'')+'</div><div class="video-meta"><span class="video-name">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when">'+ago(f.when)+'</span>':'')+'<button type="button" class="video-expand" title="Развернуть на весь экран">⛶</button></div></div>').join('')
         : '<div class="empty" style="grid-column:1/-1">'+(self?'Пока нет видео — добавьте первое кнопкой выше':'У пользователя пока нет видео')+'</div>')+
       '</div>';
   } else {
@@ -2232,7 +2257,7 @@ function renderLbSide(){
   const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
   side.innerHTML=
     '<div class="lb-side-top">'+avStr(author,'post')+
-      '<div><div class="lb-side-name">'+escapeHTML(author.name)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div<div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
     (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
@@ -2241,15 +2266,15 @@ function renderLbSide(){
       '<button class="lb-act" data-a="comment" title="Написать комментарий">💬 <span>'+(p.comments?p.comments.length:0)+'</span></button>'+
       '<button class="lb-act'+(isRep?' liked':'')+'" data-a="repost" title="Поделиться">↪ <span>'+(p.reposts||0)+'</span></button>'+
       '<button class="lb-act bm'+(isBm?' bm':'')+'" data-a="bm" title="В закладки">🔖</button>'+
-      (mine?'<button class="lb-act del" data-a="del" title="Удалить запись">🗑</button>':'')+
+      ((mine||adminActive())?'<button class="lb-act del" data-a="del" title="Удалить запись">🗑</button>':'')+
     '</div>'+
     '<div class="lb-comments">'+
       ((p.comments||[]).length?'':'<div class="lb-no-comments">Оставьте первый комментарий</div>')+
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
-          (own?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
+          ((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
       '<div class="comment-input lb-comment-input"><input type="text" placeholder="Ваш комментарий..."><button class="btn-primary" style="padding:7px 14px;font-size:13px">OK</button></div>'+
@@ -2277,7 +2302,7 @@ function renderLbSide(){
   const del=side.querySelector('[data-a=del]');
   if(del)del.addEventListener('click',()=>{
     askConfirm('Вы действительно хотите удалить эту запись?','Удалить',async()=>{
-      await siteMutate(s=>{s.posts=s.posts.filter(x=>x.id!==p.id);return s});
+      await siteMutate(s=>{s.posts=s.posts.filter(x=>x.id!==p.id);return s});try{if(p.attach&&p.attach.src)delStorage(p.attach.src)}catch(e){}
       liked=liked.filter(id=>id!==p.id);bookmarked=bookmarked.filter(id=>id!==p.id);reposted=reposted.filter(id=>id!==p.id);
       pushMy();refreshAll();updateBadges();toast('Запись удалена');
       closeLightbox();
@@ -2298,7 +2323,7 @@ function renderLbSide(){
   side.querySelectorAll('.c-del').forEach(btn=>btn.addEventListener('click',()=>{
     const wrapc=btn.closest('.comment');const tm=+wrapc.dataset.ctime;
     askConfirm('Удалить ваш комментарий?','Удалить',async()=>{
-      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>!(c.uid===session&&c.time===tm))});
+      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>c.time!==tm)});
       if(ok){toast('Комментарий удалён');renderLbSide()}
     });
   }));
@@ -2545,8 +2570,8 @@ function renderLbSide(){
       +mcs.map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid)||{name:'Гость',color:'#666'},'cmt')
-          +'<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'
-          +(own?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')
+          +'<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'
+          +((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')
           +'</div>';
       }).join('')
       +'</div>';
@@ -2564,7 +2589,7 @@ function renderLbSide(){
   const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
   side.innerHTML=
     '<div class="lb-side-top">'+avStr(author,'post')+
-      '<div><div class="lb-side-name">'+escapeHTML(author.name)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div<div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
     (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
@@ -2573,15 +2598,15 @@ function renderLbSide(){
       '<button class="lb-act" data-a="comment" title="Написать комментарий">💬 <span>'+(p.comments?p.comments.length:0)+'</span></button>'+
       '<button class="lb-act'+(isRep?' liked':'')+'" data-a="repost" title="Поделиться">↪ <span>'+(p.reposts||0)+'</span></button>'+
       '<button class="lb-act bm'+(isBm?' bm':'')+'" data-a="bm" title="В закладки">🔖</button>'+
-      (mine?'<button class="lb-act del" data-a="del" title="Удалить запись">🗑</button>':'')+
+      ((mine||adminActive())?'<button class="lb-act del" data-a="del" title="Удалить запись">🗑</button>':'')+
     '</div>'+
     '<div class="lb-comments">'+
       ((p.comments||[]).length?'':'<div class="lb-no-comments">Оставьте первый комментарий</div>')+
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
-          (own?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
+          ((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
     '</div>';
@@ -2609,7 +2634,7 @@ function renderLbSide(){
   const del=side.querySelector('[data-a=del]');
   if(del)del.addEventListener('click',()=>{
     askConfirm('Вы действительно хотите удалить эту запись?','Удалить',async()=>{
-      await siteMutate(s=>{s.posts=s.posts.filter(x=>x.id!==p.id);return s});
+      await siteMutate(s=>{s.posts=s.posts.filter(x=>x.id!==p.id);return s});try{if(p.attach&&p.attach.src)delStorage(p.attach.src)}catch(e){}
       liked=liked.filter(id=>id!==p.id);bookmarked=bookmarked.filter(id=>id!==p.id);reposted=reposted.filter(id=>id!==p.id);
       pushMy();refreshAll();updateBadges();toast('Запись удалена');
       closeLightbox();
@@ -2618,7 +2643,7 @@ function renderLbSide(){
   side.querySelectorAll('.c-del').forEach(btn=>btn.addEventListener('click',()=>{
     const wrapc=btn.closest('.comment');const tm=+wrapc.dataset.ctime;
     askConfirm('Удалить ваш комментарий?','Удалить',async()=>{
-      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>!(c.uid===session&&c.time===tm))});
+      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>c.time!==tm)});
       if(ok){toast('Комментарий удалён');renderLbSide()}
     });
   }));
