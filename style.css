@@ -1172,3 +1172,8 @@ body.light .uid-copy{color:var(--muted)}
 .admin-switch input:checked+.admin-slider{background:#ef4444}
 .admin-switch input:checked+.admin-slider:before{transform:translateX(20px)}
 .adm-note{font-size:11px;opacity:.6;margin-left:6px}
+.uid-row{display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;border:1px solid var(--border,#2a2f3a);border-radius:10px;background:rgba(255,255,255,.03)}
+.uid-lab{font-size:12px;color:var(--muted,#8b93a7)}
+.uid-val{font-size:13px;font-weight:700;letter-spacing:.5px}
+.uid-copy{font-size:11px;padding:3px 8px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:transparent;color:var(--text,#e6e9f0);cursor:pointer}
+.uid-copy:hover{background:rgba(255,255,255,.06)}
