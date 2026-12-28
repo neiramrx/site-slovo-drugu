@@ -1,0 +1,75 @@
+/* ============ СООБЩЕСТВА — стили ============ */
+#commGrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.comm-card{padding:0;overflow:hidden;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.comm-card:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.comm-cover{height:96px}
+.comm-card-row{display:flex;gap:12px;align-items:center;padding:0 14px;margin-top:-30px;position:relative}
+.comm-ava{display:grid;place-items:center;border-radius:50%;color:#fff;font-size:26px;overflow:hidden;border:3px solid var(--panel);box-sizing:border-box}
+.comm-ava img{width:100%;height:100%;object-fit:cover}
+.comm-ava.s{width:26px;height:26px;font-size:13px;border-width:2px;flex:0 0 26px}
+.comm-ava.m{width:72px;height:72px;flex:0 0 72px}
+.comm-ava.l{width:104px;height:104px;font-size:42px;flex:0 0 104px}
+.comm-card-info{min-width:0;padding-top:34px}
+.comm-card-desc{font-size:13px;color:var(--muted);padding:8px 14px 0;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.comm-card-actions{display:flex;gap:8px;padding:12px 14px 14px}
+.comm-card-actions button{flex:1}
+
+/* Страница сообщества */
+.comm-cover-page{height:180px;border-radius:var(--radius)}
+.comm-head{display:flex;gap:14px;align-items:flex-start;margin-top:-44px;position:relative;flex-wrap:wrap}
+.comm-head-info{flex:1;min-width:200px;padding-top:48px}
+.comm-head-name{font-size:22px;font-weight:800;line-height:1.2}
+.comm-own-crown{font-size:16px}
+.comm-head-actions{display:flex;gap:8px;padding-top:50px;flex-wrap:wrap}
+.comm-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin:6px 0 14px;overflow-x:auto}
+.comm-tab{padding:10px 16px;border-bottom:3px solid transparent;color:var(--muted);font-weight:600;white-space:nowrap}
+.comm-tab.active{color:var(--text);border-image:linear-gradient(90deg,var(--accent),var(--accent2)) 1;border-bottom:3px solid transparent;background:linear-gradient(90deg,var(--accent),var(--accent2)) bottom/100% 3px no-repeat}
+.comm-composer textarea{width:100%}
+.comm-composer-row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.comm-composer-attach{margin-top:8px}
+.comm-chip{display:inline-flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);background:var(--panel2);border:1px solid var(--border);border-radius:16px;padding:4px 12px;margin:-4px 0 10px;cursor:pointer;max-width:100%}
+.comm-chip:hover{color:var(--text);border-color:var(--accent2)}
+.comm-info h4{margin-bottom:10px}
+.comm-info-row{display:flex;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);font-size:14px}
+.comm-info-label{flex:0 0 110px;color:var(--muted)}
+.comm-member-row,.comm-owner-row{display:flex;gap:10px;align-items:center;padding:8px 0;cursor:pointer;border-bottom:1px solid var(--border)}
+.comm-member-row:last-child{border-bottom:none}
+.comm-kick{font-size:12px;padding:6px 10px}
+
+/* Окно управления */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:500;align-items:center;justify-content:center;padding:16px}
+.modal-overlay.open{display:flex}
+.comm-mgr{width:min(520px,100%);max-height:calc(100vh - 40px);overflow-y:auto;position:relative;margin:0}
+.comm-mgr-title{font-size:18px;font-weight:800;margin-bottom:14px}
+.comm-mgr-media{display:flex;gap:12px;margin-bottom:14px}
+.comm-mgr-media-block{flex:1;display:flex;flex-direction:column;gap:8px;align-items:center}
+.comm-mgr-cover{width:100%;height:84px;border-radius:10px;background:var(--panel2)}
+.comm-mgr-ava{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:34px;overflow:hidden}
+.comm-mgr-ava img{width:100%;height:100%;object-fit:cover}
+.comm-mgr input,.comm-mgr select,.comm-mgr textarea{width:100%;margin-bottom:10px}
+.comm-mgr-row{display:flex;gap:10px}
+.comm-mgr-row button{flex:1}
+.comm-mgr-del{color:#e5484d;border-color:rgba(229,72,77,.4);margin-top:6px;width:100%}
+.comm-mgr-del:hover{border-color:#e5484d;color:#e5484d}
+
+/* Мобильная адаптация */
+@media(max-width:760px){
+  #commGrid{grid-template-columns:1fr}
+  .comm-cover{height:80px}
+  .comm-card-row{margin-top:-26px}
+  .comm-ava.m{width:60px;height:60px;flex-basis:60px}
+  .comm-card-info{padding-top:28px}
+  .comm-cover-page{height:120px}
+  .comm-head{margin-top:-34px;flex-direction:row}
+  .comm-ava.l{width:72px;height:72px;flex-basis:72px;font-size:30px}
+  .comm-head-info{padding-top:36px;min-width:0}
+  .comm-head-name{font-size:18px}
+  .comm-head-actions{padding-top:38px;width:100%;order:3}
+  .comm-info-label{flex-basis:90px}
+  .comm-mgr-media{flex-direction:row}
+}
+@media(max-width:420px){
+  .comm-head{flex-direction:column;align-items:center;text-align:center}
+  .comm-head-info{padding-top:14px}
+  .comm-head-actions{padding-top:6px;justify-content:center}
+}
