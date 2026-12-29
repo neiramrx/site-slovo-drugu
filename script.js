@@ -1814,7 +1814,7 @@ function renderMedia(){
   if(mediaCat==='photos'){
     body=(self?'<button class="btn-primary media-add" data-add="1">Добавить фото</button>':'')+'<div class="media-grid">'+
       (u.media.photos.length
-        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div>'+(self||adminActive())?'<button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button>':'')+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'')+'</div>').join('')
+        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div>'+((self||adminActive())?'<button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button>':'')+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'')+'</div>').join('')
         : '<div class="empty" style="grid-column:1/-1">'+(self?'Пока нет фотографий — добавьте первую кнопкой выше':'У пользователя пока нет фотографий')+'</div>')+
       '</div>';
   } else if(mediaCat==='music'){
