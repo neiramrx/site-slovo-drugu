@@ -1,32 +1,74 @@
-/* ============ СООБЩЕСТВА v1 — расширение «Слово другу» ============ */
+/* ============ СООБЩЕСТВА v2 — расширение «Слово другу» ============ */
 /* Подключается ПОСЛЕ script.js. Твой script.js не изменяется. */
 
 const COMM_TYPES=['Интересная группа','Публичная страница','Бизнес','Спортивная команда','Музыкальная группа','Игровое сообщество','Творческий коллектив','Другое'];
 let commPageId=null,commTab='wall',commAttach=null,commChipSkip=false,mgrAva=null,mgrCover=null;
-let commFileInput=null,mgrFileInput=null;
+let commFileInput=null,mgrFileInput=null,commIdsPre=[];
 
 function commById(id){return (comms||[]).find(c=>String(c.id)===String(id))||null}
 function commGrad(cm){const i=Math.floor(cm.id)%6;return 'linear-gradient(135deg,'+PALETTE[i]+','+PALETTE[(i+2)%6]+')'}
 function commCanManage(cm){return !!session&&(cm.ownerId===session||adminActive())}
-function commCanPost(cm){return !!session&&((cm.members||[]).includes(session)||commCanManage(cm))}
+function commCanPost(cm){return !!session&&(commCanManage(cm)||(cm.members||[]).includes(session))}
+function commIsClosed(cm){return !!cm.closed}
+function commCanSee(cm){return !commIsClosed(cm)||commCanManage(cm)||(cm.members||[]).includes(session)}
 function commAvaHTML(cm,cls){
   if(cm.ava)return '<span class="comm-ava '+cls+'"><img src="'+cm.ava+'" alt=""></span>';
   return '<span class="comm-ava '+cls+'" style="background:'+commGrad(cm)+'">🏰</span>';
 }
 function commCoverStyle(cm){return cm.cover?('background-image:url('+cm.cover+')'):('background:'+commGrad(cm))}
+function commCoverPageStyle(cm){return cm.cover?('background:#0b0f0c;--cimg:url('+cm.cover+')'):('background:'+commGrad(cm))}
+function commBadge(cm){
+  let s='';
+  if(commIsClosed(cm))s+='<span class="comm-badge comm-badge-lock">🔒 Закрытое</span>';
+  if(cm.age)s+='<span class="comm-badge comm-badge-age">'+cm.age+'+</span>';
+  return s;
+}
+function commSub(cm){
+  const n=(cm.members||[]).length;
+  const t=commIsClosed(cm)?'Закрытая группа':(cm.type||'Интересная группа');
+  return t+' · '+(n%10===1&&n%100!==11?'участник':'участников')+': '+n;
+}
+function commAgeOK(cm){try{return JSON.parse(localStorage.getItem('sf_commage')||'[]').includes(cm.id)}catch(e){return false}}
+function commSetAgeOK(cm){try{const a=JSON.parse(localStorage.getItem('sf_commage')||'[]');if(!a.includes(cm.id)){a.push(cm.id);localStorage.setItem('sf_commage',JSON.stringify(a))}}catch(e){}}
 function commRefresh(){
   const act=$('.view.active');
   if(act&&act.id==='view-community')renderCommunityPage();
   if($('#view-communities')&&$('#view-communities').classList.contains('active'))renderCommunities();
 }
-function commSub(cm){
-  const t=cm.type||'Интересная группа';
-  const n=(cm.members||[]).length;
-  return t+' · '+(n%10===1&&n%100!==11?'участник':'участников')+': '+n;
+
+/* ---------- Статистика посещений ---------- */
+async function commTrackView(cm){
+  if(!session||!cm)return;
+  await siteMutate(s=>{const q=s.comms.find(x=>x.id===cm.id);if(!q)return s;
+    q.stats=q.stats||{views:0,uniq:{},days:{}};
+    q.stats.views=(q.stats.views||0)+1;
+    q.stats.uniq=q.stats.uniq||{};
+    q.stats.uniq[String(session)]=(q.stats.uniq[String(session)]||0)+1;
+    const d=new Date().toISOString().slice(0,10);
+    q.stats.days=q.stats.days||{};
+    q.stats.days[d]=(q.stats.days[d]||0)+1;
+    return s;});
 }
 
-/* ---------- НОВЫЙ СПИСОК СООБЩЕСТ (карточки как в VK) ---------- */
+/* ---------- Вступление: публичное — сразу, приватное — заявка ---------- */
+async function commJoinAction(cm){
+  if(!session){openAuth();return}
+  if((cm.members||[]).includes(session))return;
+  if(commIsClosed(cm)){
+    if(commCanManage(cm))return;
+    if((cm.requests||[]).includes(session)){toast('Заявка уже отправлена — ждите одобрения владельца');return}
+    await siteMutate(s=>{const q=s.comms.find(x=>x.id===cm.id);if(q){q.requests=q.requests||[];if(!q.requests.includes(session))q.requests.push(session)}return s});
+    commRefresh();toast('Заявка отправлена владельцу сообщества');
+    return;
+  }
+  joined.push(cm.id);
+  await siteMutate(s=>{const q=s.comms.find(x=>x.id===cm.id);if(q){q.members=q.members||[];if(!q.members.includes(session))q.members.push(session)}return s});
+  pushMy();commRefresh();toast('Вы вступили в «'+cm.name+'»');
+}
+
+/* ---------- СПИСОК СООБЩЕСТ ---------- */
 function renderCommunities(){
+  commEnsureCreateOption();
   const g=$('#commGrid');if(!g)return;
   g.innerHTML='';
   const list=(comms||[]).slice().sort((a,b)=>b.id-a.id);
@@ -35,8 +77,17 @@ function renderCommunities(){
     const card=document.createElement('div');
     card.className='card comm-card';
     const isMember=(cm.members||[]).includes(session),mgr=commCanManage(cm);
+    const isRequested=(cm.requests||[]).includes(session);
+    let joinBtn='';
+    if(mgr)joinBtn='<button class="btn-primary comm-mgr-btn">⚙ Управление</button>';
+    else if(isMember)joinBtn='<button class="btn-ghost comm-leave-btn">✓ Вы участник</button>';
+    else if(commIsClosed(cm))joinBtn=isRequested?'<button class="btn-ghost comm-req-sent" disabled>✓ Заявка отправлена</button>'
+                                             :'<button class="btn-primary comm-join-btn">🔒 Подать заявку</button>';
+    else joinBtn='<button class="btn-primary comm-join-btn">Вступить</button>';
     card.innerHTML=
-      '<div class="comm-cover" style="'+commCoverStyle(cm)+'"></div>'+
+      '<div class="comm-cover" style="'+commCoverStyle(cm)+'">'+
+        '<div class="comm-cover-badges">'+commBadge(cm)+'</div>'+
+      '</div>'+
       '<div class="comm-card-row">'+
         commAvaHTML(cm,'m')+
         '<div class="comm-card-info">'+
@@ -45,24 +96,14 @@ function renderCommunities(){
         '</div>'+
       '</div>'+
       (cm.desc?'<div class="comm-card-desc">'+escapeHTML(cm.desc)+'</div>':'')+
-      '<div class="comm-card-actions">'+
-        (mgr?'<button class="btn-primary comm-mgr-btn">⚙ Управление</button>':'')+
-        (isMember?'<button class="btn-ghost comm-leave-btn">✓ Вы участник</button>'
-                  :'<button class="btn-primary comm-join-btn">Вступить</button>')+
-      '</div>';
+      '<div class="comm-card-actions">'+joinBtn+'</div>';
     card.addEventListener('click',e=>{
       if(e.target.closest('button'))return;
       if(!session){openAuth();return}
       openCommunity(cm.id);
     });
     const join=card.querySelector('.comm-join-btn');
-    if(join)join.addEventListener('click',async e=>{
-      e.stopPropagation();
-      if(!session){openAuth();return}
-      joined.push(cm.id);
-      await siteMutate(s=>{const q=s.comms.find(x=>x.id===cm.id);if(q){q.members=q.members||[];if(!q.members.includes(session))q.members.push(session)}return s});
-      pushMy();renderCommunities();toast('Вы вступили в «'+cm.name+'»');
-    });
+    if(join)join.addEventListener('click',e=>{e.stopPropagation();commJoinAction(cm)});
     const leave=card.querySelector('.comm-leave-btn');
     if(leave)leave.addEventListener('click',async e=>{
       e.stopPropagation();
@@ -75,6 +116,43 @@ function renderCommunities(){
     g.appendChild(card);
   });
 }
+
+/* ---------- Выбор приватности при создании (встраивается в твою форму) ---------- */
+function commEnsureCreateOption(){
+  const card=document.getElementById('commFormCard');
+  const nameIn=document.getElementById('commName');
+  if(!card||!nameIn||document.getElementById('commCreatePriv'))return;
+  const sel=document.createElement('select');
+  sel.id='commCreatePriv';
+  sel.innerHTML='<option value="0">🌐 Публичное — открыто для всех</option>'+
+                '<option value="1">🔒 Приватное — вступление по заявке</option>';
+  nameIn.parentElement.insertBefore(sel,nameIn);
+  const btn=document.getElementById('commSaveBtn');
+  if(btn&&!btn.dataset.commHook){
+    btn.dataset.commHook='1';
+    btn.addEventListener('click',async()=>{
+      const c2=document.getElementById('commFormCard');
+      if(c2&&!c2.hidden)return; // создание не состоялось (нет названия) — ничего не делаем
+      const sel2=document.getElementById('commCreatePriv');
+      const wantPriv=sel2&&sel2.value==='1';
+      if(sel2)sel2.value='0';
+      if(!wantPriv)return;
+      const pre=commIdsPre;
+      let created=null;
+      for(let i=0;i<6;i++){
+        created=(comms||[]).find(c=>!pre.includes(c.id));
+        if(created)break;
+        await new Promise(r=>setTimeout(r,150));
+      }
+      if(created){
+        await siteMutate(s=>{const q=s.comms.find(x=>x.id===created.id);if(q)q.closed=true;return s});
+        commRefresh();
+        toast('Сообщество создано как приватное — заявки будут приходить в «Управление»');
+      }
+    });
+  }
+}
+document.addEventListener('click',()=>{commIdsPre=(comms||[]).map(c=>c.id)},true);
 
 /* ---------- СТРАНИЦА СООБЩЕСТВА ---------- */
 (function ensureCommView(){
@@ -91,8 +169,10 @@ function renderCommunities(){
 
 function openCommunity(id){
   if(!session){openAuth();return}
-  if(!commById(id)){toast('Сообщество не найдено');return}
+  const cm=commById(id);
+  if(!cm){toast('Сообщество не найдено');return}
   commPageId=id;commTab='wall';
+  commTrackView(cm);
   showView('community');
 }
 function renderCommunityPage(){
@@ -100,35 +180,50 @@ function renderCommunityPage(){
   const cm=commById(commPageId);
   if(!cm){showView('communities');return}
   const isMember=(cm.members||[]).includes(session),mgr=commCanManage(cm);
+  const isRequested=(cm.requests||[]).includes(session);
+  /* Возрастной гейт */
+  if(cm.age&&!mgr&&!commAgeOK(cm)){
+    v.innerHTML='<div class="comm-page">'+
+      '<div class="comm-cover comm-cover-page" style="'+commCoverPageStyle(cm)+'">'+
+        '<div class="comm-cover-badges">'+commBadge(cm)+'</div></div>'+
+      '<div class="card comm-gate"><div class="comm-gate-icon">🔞</div>'+
+        '<h3>Возрастное ограничение '+cm.age+'+</h3>'+
+        '<p>Содержимое этого сообщества может не подходить лицам младше '+cm.age+' лет.</p>'+
+        '<button class="btn-primary" id="commGateYes">Да, мне есть '+cm.age+'</button></div>'+
+    '</div>';
+    v.querySelector('#commGateYes').addEventListener('click',()=>{commSetAgeOK(cm);renderCommunityPage()});
+    return;
+  }
+  const canSee=commCanSee(cm);
+  /* Шапка */
+  let joinBtn='';
+  if(mgr)joinBtn='<button class="btn-primary comm-open-mgr">⚙ Управление</button>';
+  else if(isMember)joinBtn='<button class="btn-ghost comm-head-leave">Вы участник</button>';
+  else if(commIsClosed(cm))joinBtn=isRequested?'<button class="btn-ghost comm-head-sent" disabled>✓ Заявка отправлена</button>'
+                                             :'<button class="btn-primary comm-head-join">🔒 Подать заявку</button>';
+  else joinBtn='<button class="btn-primary comm-head-join">Вступить</button>';
   v.innerHTML=
     '<div class="comm-page">'+
-      '<div class="comm-cover comm-cover-page" style="'+commCoverStyle(cm)+'"></div>'+
+      '<div class="comm-cover comm-cover-page" style="'+commCoverPageStyle(cm)+'">'+
+        '<div class="comm-cover-badges">'+commBadge(cm)+'</div></div>'+
       '<div class="card comm-head">'+
         commAvaHTML(cm,'l')+
         '<div class="comm-head-info">'+
           '<div class="comm-head-name">'+escapeHTML(cm.name)+(cm.ownerId===session?' <span class="comm-own-crown" title="Вы владелец">👑</span>':'')+'</div>'+
           '<div class="person-sub">'+escapeHTML(commSub(cm))+'</div>'+
         '</div>'+
-        '<div class="comm-head-actions">'+
-          (mgr?'<button class="btn-primary comm-open-mgr">⚙ Управление</button>':'')+
-          (isMember?'<button class="btn-ghost comm-head-leave">Вы участник</button>'
-                    :'<button class="btn-primary comm-head-join">Вступить</button>')+
-        '</div>'+
+        '<div class="comm-head-actions">'+joinBtn+'</div>'+
       '</div>'+
       '<div class="comm-tabs">'+
-        '<button class="comm-tab'+(commTab==='wall'?' active':'')+'" data-t="wall">Стена</button>'+
-        '<button class="comm-tab'+(commTab==='info'?' active':'')+'" data-t="info">Информация</button>'+
-        '<button class="comm-tab'+(commTab==='members'?' active':'')+'" data-t="members">Участники</button>'+
+        (canSee?'<button class="comm-tab'+(commTab==='wall'?' active':'')+'" data-t="wall">Стена</button>':'')+
+        '<button class="comm-tab'+(commTab==='info'||!canSee?' active':'')+'" data-t="info">Информация</button>'+
+        (canSee&&(!cm.hideMembers||mgr)?'<button class="comm-tab'+(commTab==='members'?' active':'')+'" data-t="members">Участники</button>':'')+
       '</div>'+
       '<div class="comm-tab-body"></div>'+
     '</div>';
   v.querySelectorAll('.comm-tab').forEach(b=>b.addEventListener('click',()=>{commTab=b.dataset.t;renderCommunityPage()}));
   const join=v.querySelector('.comm-head-join');
-  if(join)join.addEventListener('click',async()=>{
-    joined.push(cm.id);
-    await siteMutate(s=>{const q=s.comms.find(x=>x.id===cm.id);if(q){q.members=q.members||[];if(!q.members.includes(session))q.members.push(session)}return s});
-    pushMy();renderCommunityPage();toast('Вы вступили в «'+cm.name+'»');
-  });
+  if(join)join.addEventListener('click',()=>commJoinAction(cm));
   const leave=v.querySelector('.comm-head-leave');
   if(leave)leave.addEventListener('click',async()=>{
     joined=joined.filter(x=>x!==cm.id);
@@ -138,12 +233,19 @@ function renderCommunityPage(){
   const mbtn=v.querySelector('.comm-open-mgr');
   if(mbtn)mbtn.addEventListener('click',()=>commManage(cm));
   const body=v.querySelector('.comm-tab-body');
+  if(!canSee){
+    body.innerHTML='<div class="card empty">🔒 Это закрытое сообщество — стена и участники видны только участникам.'+
+      (isRequested?' Заявка отправлена, ждите одобрения владельца.':'')+'</div>';
+    return;
+  }
   if(commTab==='wall')commRenderWall(body,cm);
-  else if(commTab==='info')commRenderInfo(body,cm);
-  else commRenderMembers(body,cm);
+  else if(commTab==='members')commRenderMembers(body,cm);
+  else commRenderInfo(body,cm);
 }
+
+/* ---------- СТЕНА ---------- */
 function commRenderWall(box,cm){
-  const canPost=commCanPost(cm);
+  const canPost=commCanPost(cm),mgr=commCanManage(cm);
   let html='';
   if(canPost){
     html+='<div class="card comm-composer">'+
@@ -160,7 +262,7 @@ function commRenderWall(box,cm){
   } else {
     html+='<div class="card empty">Чтобы писать на стене — вступите в сообщество.</div>';
   }
-  html+='<div class="comm-wall"></div>';
+  html+='<div class="comm-wall'+((cm.noComments&&!mgr)?' comm-nocomments':'')+'"></div>';
   box.innerHTML=html;
   const wall=box.querySelector('.comm-wall');
   const ta=box.querySelector('textarea');
@@ -178,6 +280,13 @@ function commRenderWall(box,cm){
     commRefresh();toast('Запись опубликована');
   });
   commShowAttach(box);
+  /* Ограничение комментариев */
+  if(cm.noComments&&!mgr){
+    wall.addEventListener('click',e=>{
+      const b=e.target.closest('[data-a=comment]');
+      if(b){e.stopPropagation();e.preventDefault();toast('Комментарии ограничены в этом сообществе')}
+    },true);
+  }
   const list=posts.filter(p=>p.commId===cm.id).sort((a,b)=>b.time-a.time);
   if(!list.length){
     wall.innerHTML='<div class="card empty">На стене пока пусто —'+(canPost?' напишите первую запись!':' записи появятся, когда участники их опубликуют.')+'</div>';
@@ -196,12 +305,17 @@ function commShowAttach(box){
   info.innerHTML='<span class="attach-chip">'+names[commAttach.type]+' '+escapeHTML(commAttach.name||'файл')+'<button type="button" class="attach-x" title="Убрать файл">✕</button></span>';
   info.querySelector('.attach-x').addEventListener('click',()=>{commAttach=null;commShowAttach()});
 }
+
+/* ---------- ИНФОРМАЦИЯ ---------- */
 function commRenderInfo(box,cm){
   const owner=userById(cm.ownerId);
   const n=(cm.members||[]).length;
   box.innerHTML='<div class="card comm-info">'+
     '<h4>Информация</h4>'+
     '<div class="comm-info-row"><span class="comm-info-label">Тип</span><span>'+escapeHTML(cm.type||'Интересная группа')+'</span></div>'+
+    '<div class="comm-info-row"><span class="comm-info-label">Приватность</span><span>'+(commIsClosed(cm)?'🔒 Закрытое — вступление по заявке':'🌐 Публичное — открыто для всех')+'</span></div>'+
+    '<div class="comm-info-row"><span class="comm-info-label">Комментарии</span><span>'+(cm.noComments?'Ограничены — только администрация':'Открыты для участников')+'</span></div>'+
+    '<div class="comm-info-row"><span class="comm-info-label">Возраст</span><span>'+(cm.age?cm.age+'+':'Без ограничения')+'</span></div>'+
     '<div class="comm-info-row"><span class="comm-info-label">Описание</span><span>'+(cm.desc?escapeHTML(cm.desc):'Описание пока не добавлено')+'</span></div>'+
     (cm.site?'<div class="comm-info-row"><span class="comm-info-label">Ссылка</span><span><a class="post-link" href="'+escapeHTML(cm.site)+'" target="_blank" rel="noopener noreferrer">'+escapeHTML(cm.site)+'</a></span></div>':'')+
     '<div class="comm-info-row"><span class="comm-info-label">Участники</span><span>'+n+'</span></div>'+
@@ -216,7 +330,14 @@ function commRenderInfo(box,cm){
   const ib=box.querySelector('#commInfoMgr');
   if(ib)ib.addEventListener('click',()=>commManage(cm));
 }
+
+/* ---------- УЧАСТНИКИ ---------- */
 function commRenderMembers(box,cm){
+  const mgr=commCanManage(cm);
+  if(cm.hideMembers&&!mgr){
+    box.innerHTML='<div class="card empty">Список участников скрыт настройками сообщества. Участников: '+((cm.members||[]).length)+'</div>';
+    return;
+  }
   box.innerHTML='<div class="card comm-info"><h4>Участники: '+((cm.members||[]).length)+'</h4><div class="comm-members"></div></div>';
   const list=box.querySelector('.comm-members');
   (cm.members||[]).forEach(id=>{
@@ -225,8 +346,7 @@ function commRenderMembers(box,cm){
     row.className='person comm-member-row';
     row.innerHTML=avStr(u,'grid')+
       '<div style="flex:1;min-width:0"><div class="person-name">'+(u?escapeHTML(u.name):'Участник')+'</div><div class="person-sub">'+(id===cm.ownerId?'👑 владелец':'участник')+'</div></div>';
-    const kick=(commCanManage(cm)&&id!==cm.ownerId)?'<button class="btn-ghost comm-kick">Исключить</button>':'';
-    if(kick)row.insertAdjacentHTML('beforeend',kick);
+    if(mgr&&id!==cm.ownerId)row.insertAdjacentHTML('beforeend','<button class="btn-ghost comm-kick">Исключить</button>');
     row.addEventListener('click',e=>{
       if(e.target.closest('button'))return;
       if(id!==session)openUserProfile(id);
@@ -244,7 +364,7 @@ function commRenderMembers(box,cm){
   });
 }
 
-/* ---------- ПРИКРЕПЛЕНИЕ ФАЙЛОВ К ЗАПИСИ ---------- */
+/* ---------- ПРИКРЕПЛЕНИЕ ФАЙЛОВ ---------- */
 function commPick(kind){
   if(!commFileInput){
     commFileInput=document.createElement('input');
@@ -270,7 +390,7 @@ async function commFileChosen(e){
   toast('Файл прикреплён');
 }
 
-/* ---------- ОКНО УПРАВЛЕНИЯ ---------- */
+/* ---------- ОКНО УПРАВЛЕНИЯ v2 ---------- */
 function commEnsureModal(){
   if(document.getElementById('commMgrOverlay'))return;
   const ov=document.createElement('div');
@@ -287,6 +407,22 @@ function commEnsureModal(){
       '<select id="cmgrType"></select>'+
       '<textarea id="cmgrDesc" rows="3" placeholder="Описание сообщества"></textarea>'+
       '<input id="cmgrSite" placeholder="Ссылка на сайт или соцсеть (необязательно)">'+
+      '<div class="comm-mgr-h">Настройки сообщества</div>'+
+      '<select id="cmgrPriv">'+
+        '<option value="0">🌐 Публичное — открыто для всех</option>'+
+        '<option value="1">🔒 Приватное — вступление по заявке</option>'+
+      '</select>'+
+      '<select id="cmgrAge">'+
+        '<option value="0">Возраст: без ограничения</option>'+
+        '<option value="16">Возраст: 16+</option>'+
+        '<option value="18">Возраст: 18+</option>'+
+      '</select>'+
+      '<label class="comm-mgr-check"><input type="checkbox" id="cmgrNoComm"><span>Запретить комментарии (записи комментирует только администрация)</span></label>'+
+      '<label class="comm-mgr-check"><input type="checkbox" id="cmgrHide"><span>Скрыть список участников (показывать только их число)</span></label>'+
+      '<div class="comm-mgr-h">Заявки на вступление</div>'+
+      '<div id="cmgrReqs"></div>'+
+      '<div class="comm-mgr-h">📊 Статистика посещений</div>'+
+      '<div id="cmgrStats"></div>'+
       '<div class="comm-mgr-row">'+
         '<button class="btn-primary" id="cmgrSave">Сохранить</button>'+
         '<button class="btn-ghost" id="cmgrCancel">Отмена</button>'+
@@ -345,9 +481,58 @@ function commManage(cm){
   ov.querySelector('#cmgrType').value=cm.type||'Интересная группа';
   ov.querySelector('#cmgrDesc').value=cm.desc||'';
   ov.querySelector('#cmgrSite').value=cm.site||'';
+  ov.querySelector('#cmgrPriv').value=commIsClosed(cm)?'1':'0';
+  ov.querySelector('#cmgrAge').value=String(cm.age||0);
+  ov.querySelector('#cmgrNoComm').checked=!!cm.noComments;
+  ov.querySelector('#cmgrHide').checked=!!cm.hideMembers;
   mgrAva=null;mgrCover=null;
   commMgrPreview();
+  commRenderReqs(ov);
+  commRenderStats(ov);
   ov.classList.add('open');
+}
+function commRenderReqs(ov){
+  const cm=commById(commPageId);
+  const box=ov.querySelector('#cmgrReqs');if(!box||!cm)return;
+  const reqs=(cm.requests||[]).filter(id=>!(cm.members||[]).includes(id));
+  if(!reqs.length){box.innerHTML='<div class="comm-req-empty">'+(commIsClosed(cm)?'Заявок на вступление пока нет':'Доступно для приватных сообществ')+'</div>';return}
+  box.innerHTML=reqs.map(id=>{
+    const u=userById(id);
+    return '<div class="comm-req-row" data-uid="'+String(id)+'">'+avStr(u,'grid')+
+      '<div class="comm-req-name">'+(u?escapeHTML(u.name):'Участник')+'</div>'+
+      '<button class="btn-primary comm-req-ok">Одобрить</button>'+
+      '<button class="btn-ghost comm-req-no">Отклонить</button></div>';
+  }).join('');
+  box.querySelectorAll('.comm-req-ok').forEach(b=>b.addEventListener('click',async()=>{
+    const id=+b.closest('.comm-req-row').dataset.uid;
+    await siteMutate(s=>{const q=s.comms.find(x=>x.id===commPageId);if(!q)return s;
+      q.members=q.members||[];if(!q.members.includes(id))q.members.push(id);
+      q.requests=(q.requests||[]).filter(x=>x!==id);return s});
+    commRenderReqs(ov);commRefresh();toast('Заявка одобрена — участник добавлен');
+  }));
+  box.querySelectorAll('.comm-req-no').forEach(b=>b.addEventListener('click',async()=>{
+    const id=+b.closest('.comm-req-row').dataset.uid;
+    await siteMutate(s=>{const q=s.comms.find(x=>x.id===commPageId);if(q)q.requests=(q.requests||[]).filter(x=>x!==id);return s});
+    commRenderReqs(ov);toast('Заявка отклонена');
+  }));
+}
+function commDayName(iso){
+  const dt=new Date(iso+'T00:00:00');
+  const M=['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+  return dt.getDate()+' '+M[dt.getMonth()];
+}
+function commRenderStats(ov){
+  const cm=commById(commPageId);
+  const box=ov.querySelector('#cmgrStats');if(!box||!cm)return;
+  const st=cm.stats||{views:0,uniq:{},days:{}};
+  const uniq=Object.keys(st.uniq||{}).length;
+  const today=new Date().toISOString().slice(0,10);
+  const days=Object.entries(st.days||{}).sort((a,b)=>a[0]<b[0]?1:-1).slice(0,7);
+  box.innerHTML=
+    '<div class="comm-stat-row"><span>Всего просмотров страницы</span><b>'+(st.views||0)+'</b></div>'+
+    '<div class="comm-stat-row"><span>Уникальных посетителей</span><b>'+uniq+'</b></div>'+
+    '<div class="comm-stat-row"><span>Посещений сегодня</span><b>'+((st.days||{})[today]||0)+'</b></div>'+
+    (days.length?'<div class="comm-stat-days">'+days.map(d=>'<div class="comm-stat-row"><span>'+commDayName(d[0])+'</span><b>'+d[1]+'</b></div>').join('')+'</div>':'');
 }
 async function commSaveManage(){
   const ov=$('#commMgrOverlay');
@@ -362,6 +547,10 @@ async function commSaveManage(){
       q.type=ov.querySelector('#cmgrType').value;
       q.desc=ov.querySelector('#cmgrDesc').value.trim();
       q.site=ov.querySelector('#cmgrSite').value.trim();
+      q.closed=ov.querySelector('#cmgrPriv').value==='1';
+      q.age=+ov.querySelector('#cmgrAge').value||0;
+      q.noComments=ov.querySelector('#cmgrNoComm').checked;
+      q.hideMembers=ov.querySelector('#cmgrHide').checked;
       if(mgrAva)q.ava=mgrAva;
       if(mgrCover)q.cover=mgrCover;
     }
@@ -382,6 +571,7 @@ function commDeleteManage(){
     });
     joined=joined.filter(x=>x!==cm.id);
     pushMy();
+    try{localStorage.removeItem('sf_comm')}catch(e){}
     $('#commMgrOverlay').classList.remove('open');
     showView('communities');
     toast('Сообщество удалено');
@@ -398,6 +588,22 @@ function commDeletePost(p){
     pushMy();commRefresh();updateBadges();toast('Запись удалена');
   });
 }
+
+/* ---------- ВОССТАНОВЛЕНИЕ ВКЛАДКИ ПОСЛЕ ОБНОВЛЕНИЯ СТРАНИЦЫ ---------- */
+let commRestored=false;
+function commRestoreView(){
+  if(commRestored)return;commRestored=true;
+  let saved=null;try{saved=JSON.parse(localStorage.getItem('sf_view')||'null')}catch(e){}
+  if(saved!=='community')return;
+  let pid=null;try{pid=JSON.parse(localStorage.getItem('sf_comm')||'null')}catch(e){}
+  if(!pid||!commById(pid)||!session)return;
+  commPageId=pid;
+  commTrackView(commById(pid));
+  showView('community');
+}
+setTimeout(commRestoreView,60);
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(commRestoreView,150));
+window.addEventListener('load',()=>setTimeout(commRestoreView,400));
 
 /* ---------- ОБЁРТКИ СУЩЕСТВУЮЩИХ ФУНКЦИЙ ---------- */
 const _postCard=postCard;
@@ -436,6 +642,7 @@ showView=function(name){
   _showView(name);
   if(name==='community'){
     $$('.nav-item').forEach(a=>a.classList.toggle('active',a.dataset.nav==='communities'));
+    try{localStorage.setItem('sf_comm',JSON.stringify(commPageId))}catch(e){}
     renderCommunityPage();
   }
 };
@@ -486,5 +693,4 @@ tickerList=function(){
   return extra.concat(base).sort((a,b)=>b.time-a.time).slice(0,12);
 };
 
-/* Переприцепляем слушатели бегущей строки на новый рендер */
 if(typeof tickerCheck==='function'){const _tk=tickerCheck;tickerCheck=function(){const s=tickerSigCalc();if(s!==tickerSig){tickerSig=s;tickerRender()}}}

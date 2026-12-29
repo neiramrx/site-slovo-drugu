@@ -73,3 +73,29 @@
   .comm-head-info{padding-top:14px}
   .comm-head-actions{padding-top:6px;justify-content:center}
 }
+
+/* ============ СООБЩЕСТВА v2 — дополнения ============ */
+.comm-cover{position:relative}
+.comm-cover-page{height:200px;position:relative;overflow:hidden;background:#0b0f0c}
+.comm-cover-page::before,.comm-cover-page::after{content:'';position:absolute;inset:0;pointer-events:none}
+.comm-cover-page::before{background:var(--cimg) center/cover;filter:blur(14px) brightness(.5);transform:scale(1.15)}
+.comm-cover-page::after{background:var(--cimg) center/contain no-repeat}
+.comm-cover-badges{position:absolute;top:10px;right:12px;display:flex;gap:6px;z-index:2}
+.comm-badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:12px;background:rgba(0,0,0,.55);color:#fff}
+.comm-badge-age{background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.comm-gate{max-width:480px;margin:24px auto;text-align:center;padding:28px}
+.comm-gate-icon{font-size:44px;margin-bottom:8px}
+.comm-gate p{color:var(--muted);margin:8px 0 16px}
+.comm-mgr-h{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:14px 0 8px}
+.comm-mgr-check{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;margin-bottom:8px;cursor:pointer}
+.comm-mgr-check input{width:auto;margin:2px 0 0}
+#commFormCard select{width:100%;margin-bottom:10px}
+.comm-req-row{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)}
+.comm-req-name{flex:1;min-width:0}
+.comm-req-empty{font-size:13px;color:var(--muted);padding:6px 0}
+.comm-stat-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:13.5px}
+.comm-stat-days{margin-top:8px}
+.comm-nocomments .comment-block{display:none}
+@media(max-width:760px){
+  .comm-cover-page{height:150px}
+}
