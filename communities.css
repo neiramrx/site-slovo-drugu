@@ -99,3 +99,19 @@
 @media(max-width:760px){
   .comm-cover-page{height:150px}
 }
+
+/* ============ СООБЩЕСТВА v3 — кадрирование ============ */
+.comm-crop{width:min(560px,100%)}
+.comm-crop-stage{position:relative;width:100%;overflow:hidden;background:#0b0f0c;border-radius:10px;touch-action:none;cursor:grab}
+.comm-crop-stage.is-cover{aspect-ratio:3/1}
+.comm-crop-stage.is-ava{aspect-ratio:1/1;max-width:300px;margin:0 auto}
+.comm-crop-stage img{position:absolute;left:50%;top:50%;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.comm-crop-stage:active{cursor:grabbing}
+.comm-crop-frame{position:absolute;inset:0;pointer-events:none;border:2px dashed rgba(255,255,255,.75);border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,.55)}
+.comm-crop-stage.is-ava .comm-crop-frame{border-radius:50%}
+#cropZoom{width:100%;margin:12px 0 8px}
+.comm-crop-hint{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.crop-prev-label{font-size:13px;color:var(--muted);margin:10px 0 6px}
+.crop-prev-cover{border-radius:10px}
+.crop-prev-card{border-radius:12px;overflow:hidden;border:1px solid var(--border);max-width:280px}
+.crop-prev-avarow{display:flex;gap:14px;align-items:center;padding:6px 0}

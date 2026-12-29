@@ -1,4 +1,4 @@
-/* ============ СООБЩЕСТВА v2 — расширение «Слово другу» ============ */
+/* ============ СООБЩЕСТВА v3 — расширение «Слово другу» ============ */
 /* Подключается ПОСЛЕ script.js. Твой script.js не изменяется. */
 
 const COMM_TYPES=['Интересная группа','Публичная страница','Бизнес','Спортивная команда','Музыкальная группа','Игровое сообщество','Творческий коллектив','Другое'];
@@ -36,17 +36,18 @@ function commRefresh(){
   if($('#view-communities')&&$('#view-communities').classList.contains('active'))renderCommunities();
 }
 
-/* ---------- Статистика посещений ---------- */
+/* ---------- Статистика: считаем ТОЛЬКО уникальных посетителей ---------- */
 async function commTrackView(cm){
   if(!session||!cm)return;
   await siteMutate(s=>{const q=s.comms.find(x=>x.id===cm.id);if(!q)return s;
-    q.stats=q.stats||{views:0,uniq:{},days:{}};
-    q.stats.views=(q.stats.views||0)+1;
+    q.stats=q.stats||{uniq:{},days:{}};
     q.stats.uniq=q.stats.uniq||{};
-    q.stats.uniq[String(session)]=(q.stats.uniq[String(session)]||0)+1;
-    const d=new Date().toISOString().slice(0,10);
     q.stats.days=q.stats.days||{};
-    q.stats.days[d]=(q.stats.days[d]||0)+1;
+    const uidKey=String(session);
+    const d=new Date().toISOString().slice(0,10);
+    if(!q.stats.uniq[uidKey])q.stats.uniq[uidKey]=d;
+    if(typeof q.stats.days[d]!=='object'||!q.stats.days[d])q.stats.days[d]={};
+    if(!q.stats.days[d][uidKey])q.stats.days[d][uidKey]=1;
     return s;});
 }
 
@@ -117,7 +118,7 @@ function renderCommunities(){
   });
 }
 
-/* ---------- Выбор приватности при создании (встраивается в твою форму) ---------- */
+/* ---------- Выбор приватности при создании ---------- */
 function commEnsureCreateOption(){
   const card=document.getElementById('commFormCard');
   const nameIn=document.getElementById('commName');
@@ -132,7 +133,7 @@ function commEnsureCreateOption(){
     btn.dataset.commHook='1';
     btn.addEventListener('click',async()=>{
       const c2=document.getElementById('commFormCard');
-      if(c2&&!c2.hidden)return; // создание не состоялось (нет названия) — ничего не делаем
+      if(c2&&!c2.hidden)return;
       const sel2=document.getElementById('commCreatePriv');
       const wantPriv=sel2&&sel2.value==='1';
       if(sel2)sel2.value='0';
@@ -195,7 +196,6 @@ function renderCommunityPage(){
     return;
   }
   const canSee=commCanSee(cm);
-  /* Шапка */
   let joinBtn='';
   if(mgr)joinBtn='<button class="btn-primary comm-open-mgr">⚙ Управление</button>';
   else if(isMember)joinBtn='<button class="btn-ghost comm-head-leave">Вы участник</button>';
@@ -280,7 +280,6 @@ function commRenderWall(box,cm){
     commRefresh();toast('Запись опубликована');
   });
   commShowAttach(box);
-  /* Ограничение комментариев */
   if(cm.noComments&&!mgr){
     wall.addEventListener('click',e=>{
       const b=e.target.closest('[data-a=comment]');
@@ -364,7 +363,7 @@ function commRenderMembers(box,cm){
   });
 }
 
-/* ---------- ПРИКРЕПЛЕНИЕ ФАЙЛОВ ---------- */
+/* ---------- ПРИКРЕПЛЕНИЕ ФАЙЛОВ К ЗАПИСИ ---------- */
 function commPick(kind){
   if(!commFileInput){
     commFileInput=document.createElement('input');
@@ -390,7 +389,178 @@ async function commFileChosen(e){
   toast('Файл прикреплён');
 }
 
-/* ---------- ОКНО УПРАВЛЕНИЯ v2 ---------- */
+/* ---------- КАДРИРОВАНИЕ ОБЛОЖКИ И АВАТАРА ---------- */
+let cropCtx=null,cropDrag=null;
+function commEnsureCrop(){
+  if(document.getElementById('commCropOverlay'))return;
+  const ov=document.createElement('div');
+  ov.id='commCropOverlay';ov.className='modal-overlay';
+  ov.innerHTML=
+    '<div class="modal card comm-mgr comm-crop">'+
+      '<button class="modal-close comm-crop-close" type="button">✕</button>'+
+      '<div class="comm-mgr-title">🖼 Кадрирование</div>'+
+      '<div id="cropStageWrap"></div>'+
+      '<input type="range" id="cropZoom" min="100" max="400" value="100">'+
+      '<div class="comm-crop-hint">Перетаскивайте картинку пальцем или мышью, чтобы выбрать нужный участок. Рамка показывает, как область будет выглядеть на сайте.</div>'+
+      '<div id="cropPrevWrap" style="display:none"></div>'+
+      '<div class="comm-mgr-row" id="cropBtnRow"></div>'+
+    '</div>';
+  document.body.appendChild(ov);
+  ov.querySelector('.comm-crop-close').addEventListener('click',commCropClose);
+  ov.addEventListener('click',e=>{if(e.target===ov)commCropClose()});
+  ov.querySelector('#cropZoom').addEventListener('input',e=>{
+    if(cropCtx){cropCtx.zoom=+e.target.value/100;commCropApply()}
+  });
+  const wrap=ov.querySelector('#cropStageWrap');
+  wrap.addEventListener('pointerdown',commCropDown);
+  wrap.addEventListener('pointermove',commCropMove);
+  wrap.addEventListener('pointerup',commCropUp);
+  wrap.addEventListener('pointercancel',commCropUp);
+}
+function commCropClose(){
+  const ov=$('#commCropOverlay');
+  if(ov)ov.classList.remove('open');
+  cropCtx=null;cropDrag=null;
+}
+function commCropOpen(target,file){
+  if(!/^image\//.test(file.type||'')){toast('Это не картинка — выберите JPG или PNG');return}
+  if(file.size>48*1024*1024){toast('Файл больше 48 МБ — выберите поменьше');return}
+  commEnsureCrop();
+  const ov=$('#commCropOverlay');
+  if(cropCtx&&cropCtx.url)try{URL.revokeObjectURL(cropCtx.url)}catch(e){}
+  cropCtx={target,url:URL.createObjectURL(file),zoom:1,dx:0,dy:0,step:'edit'};
+  ov.querySelector('.comm-mgr-title').textContent=target==='cover'?'🖼 Кадрирование обложки':'🖼 Кадрирование аватара';
+  const wrap=ov.querySelector('#cropStageWrap');
+  wrap.innerHTML='<div class="comm-crop-stage '+(target==='cover'?'is-cover':'is-ava')+'"><img alt=""><div class="comm-crop-frame"></div></div>';
+  const img=wrap.querySelector('img');
+  img.src=cropCtx.url;
+  cropCtx.img=img;cropCtx.stage=wrap.querySelector('.comm-crop-stage');
+  img.onload=()=>{
+    cropCtx.nw=img.naturalWidth;cropCtx.nh=img.naturalHeight;
+    const r=cropCtx.stage.getBoundingClientRect();
+    if(!r.width){setTimeout(commCropFit,60);return}
+    commCropFit();
+  };
+  ov.querySelector('#cropPrevWrap').style.display='none';
+  ov.querySelector('#cropStageWrap').style.display='';
+  ov.querySelector('#cropZoom').style.display='';
+  ov.querySelector('#cropZoom').value=100;
+  ov.querySelector('.comm-crop-hint').style.display='';
+  commCropButtons('edit');
+  ov.classList.add('open');
+}
+function commCropFit(){
+  if(!cropCtx||!cropCtx.img||!cropCtx.nw)return;
+  const r=cropCtx.stage.getBoundingClientRect();
+  if(!r.width){setTimeout(commCropFit,60);return}
+  cropCtx.base=Math.max(r.width/cropCtx.nw,r.height/cropCtx.nh);
+  cropCtx.zoom=1;
+  $('#commCropOverlay').querySelector('#cropZoom').value=100;
+  cropCtx.dx=0;cropCtx.dy=0;
+  commCropApply();
+}
+function commCropApply(){
+  if(!cropCtx||!cropCtx.img||!cropCtx.base)return;
+  const r=cropCtx.stage.getBoundingClientRect();
+  const z=cropCtx.base*(cropCtx.zoom||1);
+  const maxX=Math.max(0,(cropCtx.nw*z-r.width)/2);
+  const maxY=Math.max(0,(cropCtx.nh*z-r.height)/2);
+  cropCtx.dx=Math.min(maxX,Math.max(-maxX,cropCtx.dx));
+  cropCtx.dy=Math.min(maxY,Math.max(-maxY,cropCtx.dy));
+  cropCtx.img.style.transform='translate(calc(-50% + '+cropCtx.dx+'px),calc(-50% + '+cropCtx.dy+'px)) scale('+z+')';
+}
+function commCropDown(e){
+  if(!cropCtx||cropCtx.step!=='edit')return;
+  cropDrag={x:e.clientX,y:e.clientY,dx:cropCtx.dx,dy:cropCtx.dy};
+  e.currentTarget.setPointerCapture&&e.currentTarget.setPointerCapture(e.pointerId);
+}
+function commCropMove(e){
+  if(!cropDrag||!cropCtx)return;
+  cropCtx.dx=cropDrag.dx+(e.clientX-cropDrag.x);
+  cropCtx.dy=cropDrag.dy+(e.clientY-cropDrag.y);
+  commCropApply();
+}
+function commCropUp(){cropDrag=null}
+function commCropNext(){
+  if(!cropCtx||!cropCtx.img)return;
+  const r=cropCtx.stage.getBoundingClientRect();
+  const z=cropCtx.base*(cropCtx.zoom||1);
+  const outW=cropCtx.target==='cover'?1200:512;
+  const outH=cropCtx.target==='cover'?400:512;
+  const cv=document.createElement('canvas');cv.width=outW;cv.height=outH;
+  const cx=cv.getContext('2d');
+  cx.imageSmoothingQuality='high';
+  cx.drawImage(cropCtx.img,(-cropCtx.dx)/z,(-cropCtx.dy)/z,r.width/z,r.height/z,0,0,outW,outH);
+  cv.toBlob(blob=>{
+    if(!blob){toast('Не удалось обработать картинку');return}
+    cropCtx.blob=blob;
+    commCropPreview(blob);
+  },'image/jpeg',0.92);
+}
+function commCropPreview(blob){
+  const ov=$('#commCropOverlay');
+  const url=URL.createObjectURL(blob);
+  ov.querySelector('#cropStageWrap').style.display='none';
+  ov.querySelector('#cropZoom').style.display='none';
+  ov.querySelector('.comm-crop-hint').style.display='none';
+  const pw=ov.querySelector('#cropPrevWrap');
+  pw.style.display='block';
+  if(cropCtx.target==='cover'){
+    pw.innerHTML=
+      '<div class="crop-prev-label">Так обложка будет выглядеть на странице сообщества:</div>'+
+      '<div class="comm-cover-page crop-prev-cover" style="background:#0b0f0c;--cimg:url('+url+')"></div>'+
+      '<div class="crop-prev-label">Так — в карточке в списке сообществ:</div>'+
+      '<div class="crop-prev-card"><div class="comm-cover" style="background-image:url('+url+')"></div></div>';
+  } else {
+    pw.innerHTML=
+      '<div class="crop-prev-label">Так аватар будет выглядеть на сайте:</div>'+
+      '<div class="crop-prev-avarow">'+
+        '<span class="comm-ava l crop-prev-ava"><img src="'+url+'" alt=""></span>'+
+        '<span class="comm-ava m crop-prev-ava"><img src="'+url+'" alt=""></span>'+
+        '<span class="comm-ava s crop-prev-ava"><img src="'+url+'" alt=""></span>'+
+      '</div>';
+  }
+  cropCtx.previewUrl=url;
+  cropCtx.step='preview';
+  commCropButtons('preview');
+}
+function commCropBack(){
+  const ov=$('#commCropOverlay');
+  ov.querySelector('#cropPrevWrap').style.display='none';
+  ov.querySelector('#cropStageWrap').style.display='';
+  ov.querySelector('#cropZoom').style.display='';
+  ov.querySelector('.comm-crop-hint').style.display='';
+  cropCtx.step='edit';
+  commCropButtons('edit');
+}
+async function commCropUpload(){
+  if(!cropCtx||!cropCtx.blob)return;
+  const ok=$('#commCropOverlay').querySelector('#cropOk');
+  if(ok){ok.disabled=true;ok.textContent='Загружаю…'}
+  toast('Загружаю…');
+  const file=new File([cropCtx.blob],cropCtx.target==='cover'?'cover.jpg':'avatar.jpg',{type:'image/jpeg'});
+  const url=await uploadSafe(file,'.jpg');
+  if(ok){ok.disabled=false;ok.textContent='✅ Подтвердить и загрузить'}
+  if(!url)return;
+  if(cropCtx.target==='cover')mgrCover=url;else mgrAva=url;
+  commMgrPreview();
+  commCropClose();
+  toast('Готово — не забудьте «Сохранить»');
+}
+function commCropButtons(step){
+  const row=$('#commCropOverlay').querySelector('#cropBtnRow');
+  row.innerHTML=step==='edit'
+    ?'<button class="btn-primary" id="cropNext">Далее — превью</button><button class="btn-ghost" id="cropCancel">Отмена</button>'
+    :'<button class="btn-primary" id="cropOk">✅ Подтвердить и загрузить</button><button class="btn-ghost" id="cropBack">↩ Изменить кадр</button><button class="btn-ghost" id="cropCancel">Отмена</button>';
+  row.querySelector('#cropCancel').addEventListener('click',commCropClose);
+  if(step==='edit')row.querySelector('#cropNext').addEventListener('click',commCropNext);
+  else{
+    row.querySelector('#cropOk').addEventListener('click',commCropUpload);
+    row.querySelector('#cropBack').addEventListener('click',commCropBack);
+  }
+}
+
+/* ---------- ОКНО УПРАВЛЕНИЯ ---------- */
 function commEnsureModal(){
   if(document.getElementById('commMgrOverlay'))return;
   const ov=document.createElement('div');
@@ -446,22 +616,14 @@ function mgrPick(target){
     mgrFileInput.type='file';mgrFileInput.accept='image/*';
     mgrFileInput.style.display='none';
     document.body.appendChild(mgrFileInput);
-    mgrFileInput.addEventListener('change',mgrFileChosen);
+    mgrFileInput.addEventListener('change',e=>{
+      const f=e.target.files[0];e.target.value='';
+      if(!f)return;
+      commCropOpen(mgrFileInput.dataset.target,f);
+    });
   }
   mgrFileInput.dataset.target=target;
   mgrFileInput.click();
-}
-async function mgrFileChosen(e){
-  const f=e.target.files[0];e.target.value='';
-  if(!f)return;
-  if(f.size>48*1024*1024){toast('Файл больше 48 МБ — выберите поменьше');return}
-  toast('Загружаю…');
-  const url=await uploadSafe(f,typeof extOf==='function'?extOf(f):'.jpg');
-  if(!url)return;
-  const t=mgrFileInput.dataset.target;
-  if(t==='ava')mgrAva=url;else mgrCover=url;
-  commMgrPreview();
-  toast('Изображение готово — не забудьте «Сохранить»');
 }
 function commMgrPreview(){
   const ov=$('#commMgrOverlay');if(!ov)return;
@@ -524,15 +686,16 @@ function commDayName(iso){
 function commRenderStats(ov){
   const cm=commById(commPageId);
   const box=ov.querySelector('#cmgrStats');if(!box||!cm)return;
-  const st=cm.stats||{views:0,uniq:{},days:{}};
+  const st=cm.stats||{uniq:{},days:{}};
+  const cnt=v=>typeof v==='number'?v:Object.keys(v||{}).length;
   const uniq=Object.keys(st.uniq||{}).length;
   const today=new Date().toISOString().slice(0,10);
   const days=Object.entries(st.days||{}).sort((a,b)=>a[0]<b[0]?1:-1).slice(0,7);
   box.innerHTML=
-    '<div class="comm-stat-row"><span>Всего просмотров страницы</span><b>'+(st.views||0)+'</b></div>'+
-    '<div class="comm-stat-row"><span>Уникальных посетителей</span><b>'+uniq+'</b></div>'+
-    '<div class="comm-stat-row"><span>Посещений сегодня</span><b>'+((st.days||{})[today]||0)+'</b></div>'+
-    (days.length?'<div class="comm-stat-days">'+days.map(d=>'<div class="comm-stat-row"><span>'+commDayName(d[0])+'</span><b>'+d[1]+'</b></div>').join('')+'</div>':'');
+    '<div class="comm-stat-row"><span>Уникальных посетителей всего</span><b>'+uniq+'</b></div>'+
+    '<div class="comm-stat-row"><span>Уникальных посетителей сегодня</span><b>'+cnt((st.days||{})[today])+'</b></div>'+
+    (days.length?'<div class="comm-stat-days">'+days.map(d=>'<div class="comm-stat-row"><span>'+commDayName(d[0])+'</span><b>'+cnt(d[1])+'</b></div>').join('')+'</div>':'')+
+    '<div class="comm-req-empty">Повторные заходы одного пользователя не учитываются — только разные люди</div>';
 }
 async function commSaveManage(){
   const ov=$('#commMgrOverlay');
@@ -571,7 +734,7 @@ function commDeleteManage(){
     });
     joined=joined.filter(x=>x!==cm.id);
     pushMy();
-    try{localStorage.removeItem('sf_comm')}catch(e){}
+    try{localStorage.removeItem('sf_comm');localStorage.removeItem('sf_commview')}catch(e){}
     $('#commMgrOverlay').classList.remove('open');
     showView('communities');
     toast('Сообщество удалено');
@@ -589,21 +752,27 @@ function commDeletePost(p){
   });
 }
 
-/* ---------- ВОССТАНОВЛЕНИЕ ВКЛАДКИ ПОСЛЕ ОБНОВЛЕНИЯ СТРАНИЦЫ ---------- */
+/* ---------- ВОССТАНОВЛЕНИЕ ВКЛАДКИ ПОСЛЕ ОБНОВЛЕНИЯ СТРАНИЦЫ ----------
+   Сайт при старте перезаписывает sf_view на 'feed', поэтому сообщества
+   держат своё отдельное значение sf_commview и «дозанимают» вкладку,
+   пока база не догрузится. */
 let commRestored=false;
 function commRestoreView(){
-  if(commRestored)return;commRestored=true;
-  let saved=null;try{saved=JSON.parse(localStorage.getItem('sf_view')||'null')}catch(e){}
-  if(saved!=='community')return;
+  if(commRestored)return;
+  let want='';try{want=localStorage.getItem('sf_commview')||''}catch(e){}
+  if(want!=='1'){clearInterval(commRestoreTimer);return}
+  if(!session)return;
   let pid=null;try{pid=JSON.parse(localStorage.getItem('sf_comm')||'null')}catch(e){}
-  if(!pid||!commById(pid)||!session)return;
+  if(!pid||!commById(pid))return;
+  commRestored=true;
+  clearInterval(commRestoreTimer);
   commPageId=pid;
+  try{localStorage.setItem('sf_view','community')}catch(e){}
   commTrackView(commById(pid));
   showView('community');
 }
-setTimeout(commRestoreView,60);
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(commRestoreView,150));
-window.addEventListener('load',()=>setTimeout(commRestoreView,400));
+const commRestoreTimer=setInterval(commRestoreView,300);
+setTimeout(()=>clearInterval(commRestoreTimer),30000);
 
 /* ---------- ОБЁРТКИ СУЩЕСТВУЮЩИХ ФУНКЦИЙ ---------- */
 const _postCard=postCard;
@@ -642,8 +811,10 @@ showView=function(name){
   _showView(name);
   if(name==='community'){
     $$('.nav-item').forEach(a=>a.classList.toggle('active',a.dataset.nav==='communities'));
-    try{localStorage.setItem('sf_comm',JSON.stringify(commPageId))}catch(e){}
+    try{localStorage.setItem('sf_comm',JSON.stringify(commPageId));localStorage.setItem('sf_commview','1')}catch(e){}
     renderCommunityPage();
+  } else if(name){
+    try{localStorage.removeItem('sf_commview')}catch(e){}
   }
 };
 
