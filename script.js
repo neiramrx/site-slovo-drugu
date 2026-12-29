@@ -1826,7 +1826,7 @@ function renderMedia(){
   } else if(mediaCat==='videos'){
     body=(self?'<button class="btn-primary media-add" data-add="1">Добавить видео</button>':'')+'<div class="media-grid">'+
       (u.media.videos.length
-        ? u.media.videos.map(f=>'<div class="card media-video-card"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video>'+(self||adminActive())?'<button type="button" class="video-del" data-del="'+f.id+'" data-cat="videos" title="Удалить видео">✕</button>':'')+'</div><div class="video-meta"><span class="video-name">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when">'+ago(f.when)+'</span>':'')+'<button type="button" class="video-expand" title="Развернуть на весь экран">⛶</button></div></div>').join('')
+        ? u.media.videos.map(f=>'<div class="card media-video-card"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video>'+((self||adminActive())?'<button type="button" class="video-del" data-del="'+f.id+'" data-cat="videos" title="Удалить видео">✕</button>':'')+'</div><div class="video-meta"><span class="video-name">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when">'+ago(f.when)+'</span>':'')+'<button type="button" class="video-expand" title="Развернуть на весь экран">⛶</button></div></div>').join('')
         : '<div class="empty" style="grid-column:1/-1">'+(self?'Пока нет видео — добавьте первое кнопкой выше':'У пользователя пока нет видео')+'</div>')+
       '</div>';
   } else {
