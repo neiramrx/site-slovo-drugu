@@ -176,13 +176,22 @@ function openCommunity(id){
   commTrackView(cm);
   showView('community');
 }
+const COMM_SECTIONS=[
+ {t:'music',n:'Музыка',i:'🎵'},
+ {t:'photo',n:'Фото',i:'🖼️'},
+ {t:'goods',n:'Товары',i:'🛍️'},
+ {t:'discuss',n:'Обсуждения',i:'💬'},
+ {t:'moments',n:'Моменты',i:'✨'},
+ {t:'articles',n:'Статьи',i:'📝'},
+ {t:'chats',n:'Чаты',i:'🗨️'},
+ {t:'events',n:'Мероприятия',i:'📅'}
+];
 function renderCommunityPage(){
   const v=$('#view-community');if(!v)return;
   const cm=commById(commPageId);
   if(!cm){showView('communities');return}
   const isMember=(cm.members||[]).includes(session),mgr=commCanManage(cm);
   const isRequested=(cm.requests||[]).includes(session);
-  /* Возрастной гейт */
   if(cm.age&&!mgr&&!commAgeOK(cm)){
     v.innerHTML='<div class="comm-page">'+
       '<div class="comm-cover comm-cover-page" style="'+commCoverPageStyle(cm)+'">'+
@@ -202,6 +211,9 @@ function renderCommunityPage(){
   else if(commIsClosed(cm))joinBtn=isRequested?'<button class="btn-ghost comm-head-sent" disabled>✓ Заявка отправлена</button>'
                                              :'<button class="btn-primary comm-head-join">🔒 Подать заявку</button>';
   else joinBtn='<button class="btn-primary comm-head-join">Вступить</button>';
+  const secTiles=COMM_SECTIONS.map(s=>
+    '<button class="comm-sec'+(commTab===s.t?' active':'')+'" data-t="'+s.t+'">'+
+      '<span class="comm-sec-ico">'+s.i+'</span><span>'+s.n+'</span></button>').join('');
   v.innerHTML=
     '<div class="comm-page">'+
       '<div class="comm-cover comm-cover-page" style="'+commCoverPageStyle(cm)+'">'+
@@ -219,9 +231,11 @@ function renderCommunityPage(){
         '<button class="comm-tab'+(commTab==='info'||!canSee?' active':'')+'" data-t="info">Информация</button>'+
         (canSee&&(!cm.hideMembers||mgr)?'<button class="comm-tab'+(commTab==='members'?' active':'')+'" data-t="members">Участники</button>':'')+
       '</div>'+
+      (canSee?'<div class="comm-sections">'+secTiles+'</div>':'')+
       '<div class="comm-tab-body"></div>'+
     '</div>';
   v.querySelectorAll('.comm-tab').forEach(b=>b.addEventListener('click',()=>{commTab=b.dataset.t;renderCommunityPage()}));
+  v.querySelectorAll('.comm-sec').forEach(b=>b.addEventListener('click',()=>{commTab=b.dataset.t;renderCommunityPage()}));
   const join=v.querySelector('.comm-head-join');
   if(join)join.addEventListener('click',()=>commJoinAction(cm));
   const leave=v.querySelector('.comm-head-leave');
@@ -234,13 +248,20 @@ function renderCommunityPage(){
   if(mbtn)mbtn.addEventListener('click',()=>commManage(cm));
   const body=v.querySelector('.comm-tab-body');
   if(!canSee){
-    body.innerHTML='<div class="card empty">🔒 Это закрытое сообщество — стена и участники видны только участникам.'+
+    body.innerHTML='<div class="card empty">🔒 Это закрытое сообщество — содержимое видно только участникам.'+
       (isRequested?' Заявка отправлена, ждите одобрения владельца.':'')+'</div>';
     return;
   }
   if(commTab==='wall')commRenderWall(body,cm);
   else if(commTab==='members')commRenderMembers(body,cm);
-  else commRenderInfo(body,cm);
+  else if(commTab==='info')commRenderInfo(body,cm);
+  else commRenderSection(body,cm,commTab);
+}
+function commRenderSection(box,cm,t){
+  const map={music:commRenderMusic,photo:commRenderPhoto,goods:commRenderGoods,
+    discuss:commRenderDiscuss,moments:commRenderMoments,articles:commRenderArticles,
+    chats:commRenderChat,events:commRenderEvents};
+  (map[t]||commRenderWall)(box,cm);
 }
 
 /* ---------- СТЕНА ---------- */
@@ -487,10 +508,13 @@ function commCropNext(){
   const z=cropCtx.base*(cropCtx.zoom||1);
   const outW=cropCtx.target==='cover'?1200:512;
   const outH=cropCtx.target==='cover'?400:512;
+  const sx=(cropCtx.nw-r.width)/(2*z)-cropCtx.dx/z;
+  const sy=(cropCtx.nh-r.height)/(2*z)-cropCtx.dy/z;
+  const sw=r.width/z,sh=r.height/z;
   const cv=document.createElement('canvas');cv.width=outW;cv.height=outH;
   const cx=cv.getContext('2d');
   cx.imageSmoothingQuality='high';
-  cx.drawImage(cropCtx.img,(-cropCtx.dx)/z,(-cropCtx.dy)/z,r.width/z,r.height/z,0,0,outW,outH);
+  cx.drawImage(cropCtx.img,sx,sy,sw,sh,0,0,outW,outH);
   cv.toBlob(blob=>{
     if(!blob){toast('Не удалось обработать картинку');return}
     cropCtx.blob=blob;
@@ -865,3 +889,398 @@ tickerList=function(){
 };
 
 if(typeof tickerCheck==='function'){const _tk=tickerCheck;tickerCheck=function(){const s=tickerSigCalc();if(s!==tickerSig){tickerSig=s;tickerRender()}}}
+
+/* ============ СООБЩЕСТВА v4 — разделы с контентом ============ */
+async function commPatch(id,fn){await siteMutate(s=>{const q=s.comms.find(x=>x.id===id);if(q)fn(q);return s});commRefresh()}
+function commPickFile(accept,cb){
+  const inp=document.createElement('input');
+  inp.type='file';inp.accept=accept;inp.style.display='none';
+  document.body.appendChild(inp);
+  inp.addEventListener('change',()=>{const f=inp.files[0];inp.remove();if(f)cb(f)});
+  inp.click();
+}
+function commTimeStr(t){return new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}
+function commSecHead(title,addId,addLabel,can){
+  return '<div class="comm-sec-head"><h4>'+title+'</h4>'+
+    (can?'<button class="btn-primary" id="'+addId+'">+ '+addLabel+'</button>':'')+'</div>';
+}
+function commCanComment(cm){return commCanManage(cm)||!cm.noComments}
+
+/* ----- Лайтбокс фото ----- */
+function commLightbox(list,i){
+  const ov=document.createElement('div');
+  ov.className='modal-overlay open';
+  ov.innerHTML='<div class="comm-lb"><button class="modal-close" type="button">✕</button>'+
+    '<img alt=""><div class="comm-lb-nav"><button type="button" class="lb-prev">‹</button>'+
+    '<button type="button" class="lb-next">›</button></div></div>';
+  document.body.appendChild(ov);
+  const img=ov.querySelector('img');
+  const draw=()=>{img.src=list[i]};
+  draw();
+  ov.querySelector('.modal-close').addEventListener('click',()=>ov.remove());
+  ov.addEventListener('click',e=>{if(e.target===ov)ov.remove()});
+  ov.querySelector('.lb-prev').addEventListener('click',()=>{i=(i-1+list.length)%list.length;draw()});
+  ov.querySelector('.lb-next').addEventListener('click',()=>{i=(i+1)%list.length;draw()});
+}
+
+/* ----- ФОТО ----- */
+function commRenderPhoto(box,cm){
+  const media=cm.media||[];
+  box.innerHTML=commSecHead('📷 Фото сообщества','secPhotoAdd','Загрузить фото',commCanPost(cm))+
+    (media.length?'<div class="comm-photo-grid">'+media.map(u=>
+      '<div class="comm-photo-cell" data-u="'+u+'"><img src="'+u+'" alt="" loading="lazy"></div>').join('')+'</div>'
+    :'<div class="card empty">Фотографий пока нет'+(commCanPost(cm)?' — загрузите первое!':'')+'</div>');
+  const add=box.querySelector('#secPhotoAdd');
+  if(add)add.addEventListener('click',()=>commPickFile('image/*',async f=>{
+    if(f.size>48*1024*1024){toast('Файл больше 48 МБ');return}
+    toast('Загружаю фото…');
+    const url=await uploadSafe(f,typeof extOf==='function'?extOf(f):'.jpg');
+    if(!url)return;
+    await commPatch(cm.id,q=>{q.media=q.media||[];q.media.push(url)});
+    toast('Фото добавлено');
+  }));
+  box.querySelectorAll('.comm-photo-cell').forEach(c=>c.addEventListener('click',()=>{
+    const urls=[...box.querySelectorAll('.comm-photo-cell')].map(x=>x.dataset.u);
+    commLightbox(urls,urls.indexOf(c.dataset.u));
+  }));
+}
+
+/* ----- МУЗЫКА (плеер) ----- */
+let commAudio=null,commAudioMid=null;
+function commFmtTime(s){if(!isFinite(s))return '0:00';s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function commEnsureAudio(){
+  if(commAudio)return;
+  commAudio=new Audio();
+  commAudio.addEventListener('timeupdate',commMusicSync);
+  commAudio.addEventListener('play',commMusicSync);
+  commAudio.addEventListener('pause',commMusicSync);
+  commAudio.addEventListener('ended',()=>{commAudioMid=null;commMusicSync()});
+}
+function commMusicSync(){
+  document.querySelectorAll('.comm-music-row').forEach(r=>{
+    const active=r.dataset.mid===String(commAudioMid);
+    r.classList.toggle('playing',active);
+    const b=r.querySelector('.comm-play');
+    if(b)b.textContent=active&&!commAudio.paused?'⏸':'▶';
+    if(active&&isFinite(commAudio.duration)){
+      const t=r.querySelector('.comm-music-time');
+      if(t)t.textContent=commFmtTime(commAudio.currentTime)+' / '+commFmtTime(commAudio.duration);
+      const bar=r.querySelector('.comm-music-bar');
+      if(bar)bar.style.width=(100*commAudio.currentTime/commAudio.duration)+'%';
+    }
+  });
+}
+function commMusicToggle(m){
+  commEnsureAudio();
+  if(commAudioMid===m.id){
+    if(commAudio.paused)commAudio.play();else commAudio.pause();
+  }else{
+    commAudio.src=m.url;commAudioMid=m.id;commAudio.play();
+  }
+  setTimeout(commMusicSync,60);
+}
+function commRenderMusic(box,cm){
+  const tracks=cm.music||[];
+  box.innerHTML=commSecHead('🎵 Музыка сообщества','secMusicAdd','Загрузить трек',commCanPost(cm))+
+    (tracks.length?'<div class="card comm-music-list">'+tracks.map(m=>
+      '<div class="comm-music-row" data-mid="'+m.id+'">'+
+        '<button class="comm-play" type="button">▶</button>'+
+        '<div class="comm-music-info"><div class="comm-music-name">'+escapeHTML(m.name)+'</div>'+
+        '<div class="person-sub"><span class="comm-music-time">'+commFmtTime(m.dur||0)+'</span></div>'+
+        '<div class="comm-music-track"><div class="comm-music-bar"></div></div></div>'+
+        (commCanManage(cm)?'<button class="btn-ghost comm-music-del" title="Удалить">✕</button>':'')+
+      '</div>').join('')+'</div>'
+    :'<div class="card empty">Треков пока нет'+(commCanPost(cm)?' — загрузите первый!':'')+'</div>');
+  commEnsureAudio();
+  const add=box.querySelector('#secMusicAdd');
+  if(add)add.addEventListener('click',()=>commPickFile('audio/*',f=>{
+    if(f.size>48*1024*1024){toast('Файл больше 48 МБ');return}
+    const url=URL.createObjectURL(f);
+    const a=new Audio(url);
+    a.addEventListener('loadedmetadata',()=>{
+      commPatch(cm.id,q=>{q.music=q.music||[];q.music.push({id:uid(),name:f.name.replace(/\.[^.]+$/,''),url,dur:a.duration})}).then(()=>{
+        toast('Трек добавлен');try{URL.revokeObjectURL(url)}catch(e){}
+      });
+    },{once:true});
+  }));
+  box.querySelectorAll('.comm-music-row').forEach(r=>{
+    r.querySelector('.comm-play').addEventListener('click',()=>{
+      const m=(cm.music||[]).find(x=>String(x.id)===r.dataset.mid);
+      if(m)commMusicToggle(m);
+    });
+    const del=r.querySelector('.comm-music-del');
+    if(del)del.addEventListener('click',()=>commPatch(cm.id,q=>{q.music=(q.music||[]).filter(x=>String(x.id)!==r.dataset.mid)}));
+  });
+}
+
+/* ----- ТОВАРЫ ----- */
+function commRenderGoods(box,cm){
+  const goods=cm.goods||[];
+  const can=commCanPost(cm);
+  box.innerHTML=commSecHead('🛍️ Товары сообщества','secGoodsAdd','Добавить товар',can)+
+    '<div class="comm-goods-form" id="goodsForm" style="display:none">'+
+      '<input id="goodsName" placeholder="Название товара" maxlength="80">'+
+      '<input id="goodsPrice" type="number" min="0" placeholder="Цена (₽)">'+
+      '<textarea id="goodsDesc" rows="2" placeholder="Описание"></textarea>'+
+      '<div class="comm-mgr-row"><button class="btn-primary" id="goodsSave">Опубликовать</button>'+
+      '<button class="btn-ghost" id="goodsCancel">Отмена</button></div></div>'+
+    (goods.length?'<div class="comm-goods-grid">'+goods.map(g=>
+      '<div class="card comm-goods-card">'+
+        (g.img?'<div class="comm-goods-img" style="background-image:url('+g.img+')"></div>':'<div class="comm-goods-img comm-goods-noimg">🛍️</div>')+
+        '<div class="comm-goods-body"><div class="comm-goods-name">'+escapeHTML(g.name)+'</div>'+
+        '<div class="comm-goods-price">'+escapeHTML(String(g.price))+' ₽</div>'+
+        (g.desc?'<div class="comm-goods-desc">'+escapeHTML(g.desc)+'</div>':'')+
+        '<div class="person-sub">Продавец: '+escapeHTML((userById(g.authorId)||{}).name||'участник')+'</div>'+
+        '<div class="comm-goods-actions"><button class="btn-ghost comm-goods-seller">👤 Профиль продавца</button>'+
+        (commCanManage(cm)||g.authorId===session?'<button class="btn-ghost comm-goods-del">✕</button>':'')+'</div></div></div>').join('')+'</div>'
+    :'<div class="card empty">Товаров пока нет'+(can?' — добавьте первый!':'')+'</div>');
+  const add=box.querySelector('#secGoodsAdd');
+  if(add)add.addEventListener('click',()=>{const f=box.querySelector('#goodsForm');f.style.display=f.style.display==='none'?'block':'none'});
+  box.querySelector('#goodsCancel').addEventListener('click',()=>{box.querySelector('#goodsForm').style.display='none'});
+  box.querySelector('#goodsSave').addEventListener('click',()=>{
+    const name=box.querySelector('#goodsName').value.trim();
+    const price=+box.querySelector('#goodsPrice').value||0;
+    if(!name){toast('Укажите название товара');return}
+    commPickFile('image/*',async f2=>{
+      let img=null;
+      if(f2){toast('Загружаю фото…');img=await uploadSafe(f2,'.jpg')}
+      await commPatch(cm.id,q=>{q.goods=q.goods||[];q.goods.unshift({id:uid(),name,price,desc:box.querySelector('#goodsDesc').value.trim(),img,authorId:session,time:Date.now()})});
+      toast('Товар добавлен');
+    });
+  });
+  box.querySelectorAll('.comm-goods-card').forEach(card=>card.addEventListener('click',e=>{
+    if(e.target.closest('button'))return;
+    openUserProfile(cm.ownerId);
+  }));
+  box.querySelectorAll('.comm-goods-seller').forEach(b=>b.addEventListener('click',()=>{
+    const idx=[...box.querySelectorAll('.comm-goods-card')].indexOf(b.closest('.comm-goods-card'));
+    const g=(cm.goods||[])[idx];if(g)openUserProfile(g.authorId);
+  }));
+  box.querySelectorAll('.comm-goods-del').forEach(b=>b.addEventListener('click',()=>{
+    const idx=[...box.querySelectorAll('.comm-goods-card')].indexOf(b.closest('.comm-goods-card'));
+    const g=(cm.goods||[])[idx];
+    askConfirm('Удалить товар «'+(g?g.name:'')+'»?','Удалить',()=>commPatch(cm.id,q=>{q.goods=(q.goods||[]).filter(x=>x.id!==g.id)}));
+  }));
+}
+
+let commArtId=null;
+
+/* ----- ОБСУЖДЕНИЯ ----- */
+let commTopicId=null;
+function commRenderDiscuss(box,cm){
+  const topics=cm.topics||[];
+  if(commTopicId){
+    const t=topics.find(x=>String(x.id)===String(commTopicId));
+    if(!t){commTopicId=null;return commRenderDiscuss(box,cm)}
+    const can=commCanComment(cm);
+    box.innerHTML='<button class="btn-ghost comm-back" id="topicBack">‹ Все обсуждения</button>'+
+      '<div class="card comm-topic"><h3>'+escapeHTML(t.title)+'</h3>'+
+      '<div class="person-sub">'+escapeHTML((userById(t.authorId)||{}).name||'участник')+' · '+fmtDate(new Date(t.time))+'</div>'+
+      '<p class="comm-topic-text">'+escapeHTML(t.text)+'</p></div>'+
+      '<div class="card comm-cmts"><h4>Ответы: '+((t.comments||[]).length)+'</h4>'+
+      ((t.comments||[]).map(c=>{const u=userById(c.authorId);
+        return '<div class="comm-cmt">'+avStr(u,'s')+'<div><b>'+escapeHTML(u?u.name:'участник')+'</b>'+
+        ' <span class="comm-cmt-time">'+commTimeStr(c.time)+'</span><div>'+escapeHTML(c.text)+'</div></div></div>'}).join('')||'<div class="comm-req-empty">Пока нет ответов</div>')+
+      (can?'<textarea id="topicCmt" rows="2" placeholder="Написать ответ…"></textarea><button class="btn-primary" id="topicCmtSend">Ответить</button>'
+          :'<div class="comm-req-empty">Комментарии ограничены в этом сообществе</div>')+'</div>';
+    box.querySelector('#topicBack').addEventListener('click',()=>{commTopicId=null;renderCommunityPage()});
+    const send=box.querySelector('#topicCmtSend');
+    if(send)send.addEventListener('click',async()=>{
+      const ta=box.querySelector('#topicCmt');
+      const text=ta.value.trim();if(!text)return;
+      await commPatch(cm.id,q=>{const tt=(q.topics||[]).find(x=>String(x.id)===String(t.id));if(tt){tt.comments=tt.comments||[];tt.comments.push({authorId:session,text,time:Date.now()})}});
+      toast('Ответ добавлен');
+    });
+    return;
+  }
+  const can=commCanPost(cm);
+  box.innerHTML=commSecHead('💬 Обсуждения','secTopicAdd','Создать обсуждение',can)+
+    '<div class="comm-goods-form" id="topicForm" style="display:none">'+
+      '<input id="topicTitle" placeholder="Заголовок обсуждения" maxlength="100">'+
+      '<textarea id="topicText" rows="3" placeholder="Первое сообщение"></textarea>'+
+      '<div class="comm-mgr-row"><button class="btn-primary" id="topicSave">Создать</button>'+
+      '<button class="btn-ghost" id="topicCancel">Отмена</button></div></div>'+
+    (topics.length?'<div class="card comm-topic-list">'+topics.map(t=>
+      '<div class="person comm-topic-row" data-id="'+t.id+'">'+avStr(userById(t.authorId),'grid')+
+      '<div style="flex:1;min-width:0"><div class="person-name">'+escapeHTML(t.title)+'</div>'+
+      '<div class="person-sub">'+escapeHTML((userById(t.authorId)||{}).name||'участник')+' · ответов: '+((t.comments||[]).length)+'</div></div></div>').join('')+'</div>'
+    :'<div class="card empty">Обсуждений пока нет'+(can?' — создайте первое!':'')+'</div>');
+  const add=box.querySelector('#secTopicAdd');
+  if(add)add.addEventListener('click',()=>{const f=box.querySelector('#topicForm');f.style.display=f.style.display==='none'?'block':'none'});
+  box.querySelector('#topicCancel').addEventListener('click',()=>{box.querySelector('#topicForm').style.display='none'});
+  box.querySelector('#topicSave').addEventListener('click',()=>{
+    const title=box.querySelector('#topicTitle').value.trim();
+    const text=box.querySelector('#topicText').value.trim();
+    if(!title||!text){toast('Заполните заголовок и сообщение');return}
+    commPatch(cm.id,q=>{q.topics=q.topics||[];q.topics.unshift({id:uid(),title,text,authorId:session,time:Date.now(),comments:[]})}).then(()=>{commTopicId=null;toast('Обсуждение создано')});
+  });
+  box.querySelectorAll('.comm-topic-row').forEach(r=>r.addEventListener('click',()=>{
+    commTopicId=r.dataset.id;renderCommunityPage();
+  }));
+}
+
+/* ----- МОМЕНТЫ ----- */
+function commRenderMoments(box,cm){
+  const list=cm.moments||[];
+  const can=commCanPost(cm);
+  box.innerHTML=commSecHead('✨ Моменты сообщества','secMomAdd','Новый момент',can)+
+    '<div class="comm-goods-form" id="momForm" style="display:none">'+
+      '<textarea id="momText" rows="2" placeholder="Что происходит?"></textarea>'+
+      '<div class="comm-mgr-row"><button class="btn-primary" id="momSave">Опубликовать</button>'+
+      '<button class="btn-ghost" id="momCancel">Отмена</button></div></div>'+
+    (list.length?list.map(m=>{const u=userById(m.authorId);
+      return '<div class="card comm-moment">'+
+        '<div class="comm-cmt">'+avStr(u,'s')+'<div><b>'+escapeHTML(u?u.name:'участник')+'</b>'+
+        ' <span class="comm-cmt-time">'+fmtDate(new Date(m.time))+'</span></div></div>'+
+        (m.text?'<div class="comm-moment-text">'+escapeHTML(m.text)+'</div>':'')+
+        (m.img?'<div class="comm-moment-img"><img src="'+m.img+'" alt="" loading="lazy"></div>':'')+
+        ((commCanManage(cm)||m.authorId===session)?'<button class="btn-ghost comm-mom-del">✕ Удалить</button>':'')+
+      '</div>'}).join('')
+    :'<div class="card empty">Моментов пока нет'+(can?' — опубликуйте первый!':'')+'</div>');
+  const add=box.querySelector('#secMomAdd');
+  if(add)add.addEventListener('click',()=>{const f=box.querySelector('#momForm');f.style.display=f.style.display==='none'?'block':'none'});
+  box.querySelector('#momCancel').addEventListener('click',()=>{box.querySelector('#momForm').style.display='none'});
+  box.querySelector('#momSave').addEventListener('click',()=>{
+    const text=box.querySelector('#momText').value.trim();
+    if(!text){toast('Напишите что-нибудь');return}
+    commPickFile('image/*',async f2=>{
+      let img=null;
+      if(f2){toast('Загружаю фото…');img=await uploadSafe(f2,'.jpg')}
+      await commPatch(cm.id,q=>{q.moments=q.moments||[];q.moments.unshift({id:uid(),authorId:session,text,img,time:Date.now()})});
+      toast('Момент опубликован');
+    });
+  });
+  box.querySelectorAll('.comm-mom-del').forEach(b=>b.addEventListener('click',()=>{
+    const idx=[...box.querySelectorAll('.comm-moment')].indexOf(b.closest('.comm-moment'));
+    const m=(cm.moments||[])[idx];
+    commPatch(cm.id,q=>{q.moments=(q.moments||[]).filter(x=>x.id!==m.id)});
+  }));
+  box.querySelectorAll('.comm-moment-img img').forEach(img=>img.addEventListener('click',()=>commLightbox([img.src],0)));
+}
+
+/* ----- СТАТЬИ ----- */
+function commRenderArticles(box,cm){
+  const list=cm.articles||[];
+  const can=commCanPost(cm);
+  if(commArtId){
+    const a=list.find(x=>String(x.id)===String(commArtId));
+    if(!a){commArtId=null;return commRenderArticles(box,cm)}
+    box.innerHTML='<button class="btn-ghost comm-back" id="artBack">‹ Все статьи</button>'+
+      '<div class="card comm-article">'+(a.cover?'<div class="comm-article-cover" style="background-image:url('+a.cover+')"></div>':'')+
+      '<h3>'+escapeHTML(a.title)+'</h3>'+
+      '<div class="person-sub">'+escapeHTML((userById(a.authorId)||{}).name||'участник')+' · '+fmtDate(new Date(a.time))+'</div>'+
+      '<div class="comm-article-text">'+escapeHTML(a.text).split('\n').map(x=>x?'<p>'+x+'</p>':'').join('')+'</div></div>';
+    box.querySelector('#artBack').addEventListener('click',()=>{commArtId=null;renderCommunityPage()});
+    return;
+  }
+  box.innerHTML=commSecHead('📝 Статьи сообщества','secArtAdd','Написать статью',can)+
+    '<div class="comm-goods-form" id="artForm" style="display:none">'+
+      '<input id="artTitle" placeholder="Заголовок статьи" maxlength="120">'+
+      '<textarea id="artText" rows="8" placeholder="Текст статьи (абзацы с новой строки)"></textarea>'+
+      '<button class="btn-ghost" id="artCoverBtn">🖼 Обложка статьи (необязательно)</button>'+
+      '<div class="comm-mgr-row"><button class="btn-primary" id="artSave">Опубликовать</button>'+
+      '<button class="btn-ghost" id="artCancel">Отмена</button></div></div>'+
+    (list.length?'<div class="comm-art-list">'+list.map(a=>
+      '<div class="card comm-art-card" data-id="'+a.id+'">'+
+        (a.cover?'<div class="comm-art-thumb" style="background-image:url('+a.cover+')"></div>':'<div class="comm-art-thumb comm-art-noimg">📝</div>')+
+        '<div><div class="person-name">'+escapeHTML(a.title)+'</div>'+
+        '<div class="person-sub">'+escapeHTML((userById(a.authorId)||{}).name||'участник')+' · '+fmtDate(new Date(a.time))+'</div></div></div>').join('')+'</div>'
+    :'<div class="card empty">Статей пока нет'+(can?' — напишите первую!':'')+'</div>');
+  const add=box.querySelector('#secArtAdd');
+  if(add)add.addEventListener('click',()=>{const f=box.querySelector('#artForm');f.style.display=f.style.display==='none'?'block':'none'});
+  box.querySelector('#artCancel').addEventListener('click',()=>{box.querySelector('#artForm').style.display='none'});
+  let artCoverFile=null;
+  const cb=box.querySelector('#artCoverBtn');
+  if(cb)cb.addEventListener('click',()=>commPickFile('image/*',f=>{artCoverFile=f;cb.textContent='🖼 Обложка: '+f.name}));
+  box.querySelector('#artSave').addEventListener('click',async()=>{
+    const title=box.querySelector('#artTitle').value.trim();
+    const text=box.querySelector('#artText').value.trim();
+    if(!title||!text){toast('Заполните заголовок и текст');return}
+    let cover=null;
+    if(artCoverFile){toast('Загружаю обложку…');cover=await uploadSafe(artCoverFile,'.jpg')}
+    await commPatch(cm.id,q=>{q.articles=q.articles||[];q.articles.unshift({id:uid(),title,text,cover,authorId:session,time:Date.now()})});
+    toast('Статья опубликована');
+  });
+  box.querySelectorAll('.comm-art-card').forEach(r=>r.addEventListener('click',()=>{
+    commArtId=r.dataset.id;renderCommunityPage();
+  }));
+}
+
+/* ----- ЧАТ ----- */
+function commRenderChat(box,cm){
+  const msgs=cm.chat||[];
+  const can=commCanPost(cm);
+  box.innerHTML='<div class="card comm-chat">'+
+    '<h4>🗨️ Чат сообщества</h4>'+
+    '<div class="comm-chat-list" id="commChatList">'+
+      (msgs.length?msgs.map(m=>{const u=userById(m.authorId);
+        return '<div class="comm-cmt'+(m.authorId===session?' mine':'')+'">'+avStr(u,'s')+
+        '<div><b>'+escapeHTML(u?u.name:'участник')+'</b> <span class="comm-cmt-time">'+commTimeStr(m.time)+'</span>'+
+        '<div>'+escapeHTML(m.text)+'</div></div></div>'}).join('')
+      :'<div class="comm-req-empty">Сообщений пока нет — напишите первое!</div>')+
+    '</div>'+
+    (can?'<div class="comm-chat-input"><textarea id="chatMsg" rows="1" placeholder="Сообщение в чат сообщества…"></textarea>'+
+      '<button class="btn-primary" id="chatSend">➤</button></div>'
+      :'<div class="comm-req-empty">Чат доступен только участникам</div>')+
+  '</div>';
+  const listEl=box.querySelector('#commChatList');
+  listEl.scrollTop=listEl.scrollHeight;
+  const send=box.querySelector('#chatSend');
+  if(send)send.addEventListener('click',async()=>{
+    const ta=box.querySelector('#chatMsg');
+    const text=ta.value.trim();if(!text)return;
+    await commPatch(cm.id,q=>{q.chat=q.chat||[];q.chat.push({id:uid(),authorId:session,text,time:Date.now()})});
+  });
+  const ta=box.querySelector('#chatMsg');
+  if(ta)ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send&&send.click()}});
+}
+
+/* ----- МЕРОПРИЯТИЯ ----- */
+function commFmtDT(iso){
+  const d=new Date(iso);
+  if(isNaN(d))return 'дата уточняется';
+  return d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})+', '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+}
+function commRenderEvents(box,cm){
+  const list=(cm.events||[]).slice().sort((a,b)=>a.date>b.date?1:-1);
+  const can=commCanPost(cm);
+  box.innerHTML=commSecHead('📅 Мероприятия','secEvAdd','Создать событие',can)+
+    '<div class="comm-goods-form" id="evForm" style="display:none">'+
+      '<input id="evTitle" placeholder="Название события" maxlength="100">'+
+      '<input id="evDate" type="datetime-local">'+
+      '<textarea id="evDesc" rows="2" placeholder="Описание"></textarea>'+
+      '<div class="comm-mgr-row"><button class="btn-primary" id="evSave">Создать</button>'+
+      '<button class="btn-ghost" id="evCancel">Отмена</button></div></div>'+
+    (list.length?list.map(ev=>{
+      const going=(ev.going||[]);
+      const me=going.includes(session);
+      return '<div class="card comm-event">'+
+        '<div class="comm-event-date">📅 '+commFmtDT(ev.date)+'</div>'+
+        '<h4>'+escapeHTML(ev.title)+'</h4>'+
+        (ev.desc?'<div class="person-sub">'+escapeHTML(ev.desc)+'</div>':'')+
+        '<div class="comm-event-foot"><span class="person-sub">Пойдут: '+going.length+'</span>'+
+        (session?'<button class="'+(me?'btn-ghost':'btn-primary')+' comm-ev-go" data-id="'+ev.id+'">'+(me?'✓ Я иду':'Пойду')+'</button>':'')+
+        (commCanManage(cm)?'<button class="btn-ghost comm-ev-del" data-id="'+ev.id+'">✕</button>':'')+'</div></div>'}).join('')
+    :'<div class="card empty">Мероприятий пока нет'+(can?' — создайте первое!':'')+'</div>');
+  const add=box.querySelector('#secEvAdd');
+  if(add)add.addEventListener('click',()=>{const f=box.querySelector('#evForm');f.style.display=f.style.display==='none'?'block':'none'});
+  box.querySelector('#evCancel').addEventListener('click',()=>{box.querySelector('#evForm').style.display='none'});
+  box.querySelector('#evSave').addEventListener('click',()=>{
+    const title=box.querySelector('#evTitle').value.trim();
+    const date=box.querySelector('#evDate').value;
+    if(!title||!date){toast('Укажите название и дату');return}
+    commPatch(cm.id,q=>{q.events=q.events||[];q.events.push({id:uid(),title,desc:box.querySelector('#evDesc').value.trim(),date,going:[],authorId:session,time:Date.now()})});
+    toast('Событие создано');
+  });
+  box.querySelectorAll('.comm-ev-go').forEach(b=>b.addEventListener('click',()=>{
+    if(!session){openAuth();return}
+    const id=b.dataset.id;
+    commPatch(cm.id,q=>{const ev=(q.events||[]).find(x=>x.id===id);if(!ev)return;
+      ev.going=ev.going||[];
+      if(ev.going.includes(session))ev.going=ev.going.filter(x=>x!==session);else ev.going.push(session)});
+  }));
+  box.querySelectorAll('.comm-ev-del').forEach(b=>b.addEventListener('click',()=>{
+    const id=b.dataset.id;
+    askConfirm('Удалить это событие?','Удалить',()=>commPatch(cm.id,q=>{q.events=(q.events||[]).filter(x=>x.id!==id)}));
+  }));
+}

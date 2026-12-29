@@ -561,7 +561,7 @@ function postCard(p){
   const mine=session&&p.authorId===session;
   el.innerHTML=
     '<div class="post-head">'+avStr(author,'post')+
-      '<div><div class="post-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div><div class="post-time">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+      '<div><div class="post-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div<div class="post-time">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="post-text">'+linkify(p.text)+'</div>':'')+
     (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
@@ -577,7 +577,7 @@ function postCard(p){
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+(c.edited?' · изменено':'')+'</div></div>'+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+(c.edited?' · изменено':'')+'</div></div>'+
           (own?'<span class="comment-tools"><button class="c-edit" title="Редактировать комментарий">✏️</button></span>':(own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
@@ -1126,7 +1126,7 @@ function setAdminMode(v){
   if($('#view-settings').classList.contains('active'))renderSettings();
   toast(adminMode?'Режим администратора включён':'Режим администратора выключен — вы как обычный пользователь');
 }
-function adminBadgeHTML(u){return (adminActive()&&u&&isAdminId(u.uidCode))?' <span class="badge-admin" title="Администратор сайта">🛡 Админ</span>':''}
+function adminBadgeHTML(u){return (adminActive()&&u&&isAdminId(u.id))?' <span class="badge-admin" title="Администратор сайта">🛡 Админ</span>':''}
 function renderAdminToggle(){
   if(!isAdminMe())return;
   const card=document.querySelector('#view-settings .card');
@@ -1814,7 +1814,7 @@ function renderMedia(){
   if(mediaCat==='photos'){
     body=(self?'<button class="btn-primary media-add" data-add="1">Добавить фото</button>':'')+'<div class="media-grid">'+
       (u.media.photos.length
-        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div>'+((self||adminActive())?'<button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button>':'')+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'')+'</div>').join('')
+        ? u.media.photos.map(f=>'<div class="media-photo-wrap" data-pid="'+f.id+'"><div class="media-photo" style="background-image:url('+f.src+')" title="Нажмите, чтобы открыть"></div>'+(self||adminActive())?'<button class="tile-del" data-del="'+f.id+'" data-cat="photos" title="Удалить фото">✕</button>':'')+(f.when?'<div class="tile-when">'+ago(f.when)+'</div>':'')+'</div>').join('')
         : '<div class="empty" style="grid-column:1/-1">'+(self?'Пока нет фотографий — добавьте первую кнопкой выше':'У пользователя пока нет фотографий')+'</div>')+
       '</div>';
   } else if(mediaCat==='music'){
@@ -1826,7 +1826,7 @@ function renderMedia(){
   } else if(mediaCat==='videos'){
     body=(self?'<button class="btn-primary media-add" data-add="1">Добавить видео</button>':'')+'<div class="media-grid">'+
       (u.media.videos.length
-        ? u.media.videos.map(f=>'<div class="card media-video-card"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video>'+((self||adminActive())?'<button type="button" class="video-del" data-del="'+f.id+'" data-cat="videos" title="Удалить видео">✕</button>':'')+'</div><div class="video-meta"><span class="video-name">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when">'+ago(f.when)+'</span>':'')+'<button type="button" class="video-expand" title="Развернуть на весь экран">⛶</button></div></div>').join('')
+        ? u.media.videos.map(f=>'<div class="card media-video-card"><div class="video-wrap"><video controls src="'+f.src+'" class="media-file"></video>'+(self||adminActive())?'<button type="button" class="video-del" data-del="'+f.id+'" data-cat="videos" title="Удалить видео">✕</button>':'')+'</div><div class="video-meta"><span class="video-name">'+escapeHTML(f.name)+'</span>'+(f.when?'<span class="media-when">'+ago(f.when)+'</span>':'')+'<button type="button" class="video-expand" title="Развернуть на весь экран">⛶</button></div></div>').join('')
         : '<div class="empty" style="grid-column:1/-1">'+(self?'Пока нет видео — добавьте первое кнопкой выше':'У пользователя пока нет видео')+'</div>')+
       '</div>';
   } else {
@@ -2257,7 +2257,7 @@ function renderLbSide(){
   const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
   side.innerHTML=
     '<div class="lb-side-top">'+avStr(author,'post')+
-      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div<div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
     (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
@@ -2273,7 +2273,7 @@ function renderLbSide(){
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
           ((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
@@ -2570,7 +2570,7 @@ function renderLbSide(){
       +mcs.map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid)||{name:'Гость',color:'#666'},'cmt')
-          +'<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'
+          +'<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'
           +((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')
           +'</div>';
       }).join('')
@@ -2589,7 +2589,7 @@ function renderLbSide(){
   const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
   side.innerHTML=
     '<div class="lb-side-top">'+avStr(author,'post')+
-      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div<div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
     (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
@@ -2605,7 +2605,7 @@ function renderLbSide(){
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
           ((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
