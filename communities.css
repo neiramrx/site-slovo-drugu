@@ -116,19 +116,19 @@
 .crop-prev-card{border-radius:12px;overflow:hidden;border:1px solid var(--border);max-width:280px}
 .crop-prev-avarow{display:flex;gap:14px;align-items:center;padding:6px 0}
 
-/* Свечение аватарки градиентом сайта */
-.comm-ava{isolation:isolate}
-.comm-ava::after{content:'';position:absolute;inset:-6px;border-radius:50%;z-index:-1;pointer-events:none;
+/* Свечение аватарки градиентом сайта (v5 — свет сзади кружочка) */
+.comm-ava{position:relative;isolation:isolate}
+.comm-ava::before{content:'';position:absolute;inset:-8px;border-radius:50%;z-index:-1;pointer-events:none;
   background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2));
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));
-  mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));
-  filter:blur(4px)}
-.comm-mgr-ava::after{content:'';position:absolute;inset:-6px;border-radius:50%;z-index:-1;pointer-events:none;
+  filter:blur(10px);opacity:.85}
+.comm-ava::after{content:'';position:absolute;inset:-3px;border-radius:50%;z-index:-1;pointer-events:none;
+  background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2))}
+.comm-mgr-ava{position:relative;isolation:isolate}
+.comm-mgr-ava::before{content:'';position:absolute;inset:-8px;border-radius:50%;z-index:-1;pointer-events:none;
   background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2));
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));
-  mask:radial-gradient(farthest-side,transparent calc(100% - 9px),#000 calc(100% - 8px));
-  filter:blur(4px)}
-.comm-mgr-ava{position:relative}
+  filter:blur(10px);opacity:.85}
+.comm-mgr-ava::after{content:'';position:absolute;inset:-3px;border-radius:50%;z-index:-1;pointer-events:none;
+  background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2))}
 
 /* ============ СООБЩЕСТВА v4 — разделы ============ */
 .comm-sections{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-bottom:14px}
@@ -186,3 +186,12 @@
   .comm-sec{padding:9px 2px 8px}
   .comm-sec-ico{width:38px;height:38px;font-size:17px}
 }
+
+/* ============ СООБЩЕСТВА v5 — кнопки удаления ============ */
+.comm-photo-cell{position:relative}
+.comm-photo-del,.comm-mini-del{width:26px;height:26px;border-radius:50%;flex:0 0 26px;background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.25);font-size:12px;cursor:pointer;display:grid;place-items:center}
+.comm-photo-del{position:absolute;top:6px;right:6px;z-index:2}
+.comm-photo-del:hover,.comm-mini-del:hover{background:#e5484d;border-color:#e5484d}
+.comm-topic-del,.comm-art-del{font-size:12px;padding:6px 10px;flex:0 0 auto}
+.comm-mini-del{background:var(--panel2);color:var(--muted);border:1px solid var(--border)}
+.comm-mini-del:hover{background:#e5484d;color:#fff;border-color:#e5484d}

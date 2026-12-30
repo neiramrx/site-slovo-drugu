@@ -926,10 +926,12 @@ function commLightbox(list,i){
 /* ----- ФОТО ----- */
 function commRenderPhoto(box,cm){
   const media=cm.media||[];
-  box.innerHTML=commSecHead('📷 Фото сообщества','secPhotoAdd','Загрузить фото',commCanPost(cm))+
+  const can=commCanPost(cm),mgr=commCanManage(cm);
+  box.innerHTML=commSecHead('📷 Фото сообщества','secPhotoAdd','Загрузить фото',can)+
     (media.length?'<div class="comm-photo-grid">'+media.map(u=>
-      '<div class="comm-photo-cell" data-u="'+u+'"><img src="'+u+'" alt="" loading="lazy"></div>').join('')+'</div>'
-    :'<div class="card empty">Фотографий пока нет'+(commCanPost(cm)?' — загрузите первое!':'')+'</div>');
+      '<div class="comm-photo-cell" data-u="'+u+'"><img src="'+u+'" alt="" loading="lazy">'+
+      (mgr?'<button class="comm-photo-del" title="Удалить фото">✕</button>':'')+'</div>').join('')+'</div>'
+    :'<div class="card empty">Фотографий пока нет'+(can?' — загрузите первое!':'')+'</div>');
   const add=box.querySelector('#secPhotoAdd');
   if(add)add.addEventListener('click',()=>commPickFile('image/*',async f=>{
     if(f.size>48*1024*1024){toast('Файл больше 48 МБ');return}
@@ -939,9 +941,18 @@ function commRenderPhoto(box,cm){
     await commPatch(cm.id,q=>{q.media=q.media||[];q.media.push(url)});
     toast('Фото добавлено');
   }));
-  box.querySelectorAll('.comm-photo-cell').forEach(c=>c.addEventListener('click',()=>{
+  box.querySelectorAll('.comm-photo-cell').forEach(c=>c.addEventListener('click',e=>{
+    if(e.target.closest('.comm-photo-del'))return;
     const urls=[...box.querySelectorAll('.comm-photo-cell')].map(x=>x.dataset.u);
     commLightbox(urls,urls.indexOf(c.dataset.u));
+  }));
+  box.querySelectorAll('.comm-photo-del').forEach(b=>b.addEventListener('click',e=>{
+    e.stopPropagation();
+    const url=b.closest('.comm-photo-cell').dataset.u;
+    askConfirm('Удалить это фото?','Удалить',async()=>{
+      await commPatch(cm.id,q=>{q.media=(q.media||[]).filter(x=>x!==url)});
+      toast('Фото удалено');
+    });
   }));
 }
 
@@ -1065,10 +1076,10 @@ function commRenderGoods(box,cm){
 
 let commArtId=null;
 
-/* ----- ОБСУЖДЕНИЯ ----- */
 let commTopicId=null;
 function commRenderDiscuss(box,cm){
   const topics=cm.topics||[];
+  const mgr=commCanManage(cm);
   if(commTopicId){
     const t=topics.find(x=>String(x.id)===String(commTopicId));
     if(!t){commTopicId=null;return commRenderDiscuss(box,cm)}
@@ -1076,14 +1087,27 @@ function commRenderDiscuss(box,cm){
     box.innerHTML='<button class="btn-ghost comm-back" id="topicBack">‹ Все обсуждения</button>'+
       '<div class="card comm-topic"><h3>'+escapeHTML(t.title)+'</h3>'+
       '<div class="person-sub">'+escapeHTML((userById(t.authorId)||{}).name||'участник')+' · '+fmtDate(new Date(t.time))+'</div>'+
-      '<p class="comm-topic-text">'+escapeHTML(t.text)+'</p></div>'+
+      '<p class="comm-topic-text">'+escapeHTML(t.text)+'</p>'+
+      (mgr||t.authorId===session?'<button class="btn-ghost comm-topic-del-open">🗑 Удалить обсуждение</button>':'')+'</div>'+
       '<div class="card comm-cmts"><h4>Ответы: '+((t.comments||[]).length)+'</h4>'+
-      ((t.comments||[]).map(c=>{const u=userById(c.authorId);
-        return '<div class="comm-cmt">'+avStr(u,'s')+'<div><b>'+escapeHTML(u?u.name:'участник')+'</b>'+
-        ' <span class="comm-cmt-time">'+commTimeStr(c.time)+'</span><div>'+escapeHTML(c.text)+'</div></div></div>'}).join('')||'<div class="comm-req-empty">Пока нет ответов</div>')+
+      ((t.comments||[]).map((c,ci)=>{const u=userById(c.authorId);
+        return '<div class="comm-cmt">'+avStr(u,'s')+'<div style="flex:1;min-width:0"><b>'+escapeHTML(u?u.name:'участник')+'</b>'+
+        ' <span class="comm-cmt-time">'+commTimeStr(c.time)+'</span><div>'+escapeHTML(c.text)+'</div></div>'+
+        (mgr?'<button class="comm-mini-del" data-i="'+ci+'" title="Удалить ответ">✕</button>':'')+'</div>'}).join('')||'<div class="comm-req-empty">Пока нет ответов</div>')+
       (can?'<textarea id="topicCmt" rows="2" placeholder="Написать ответ…"></textarea><button class="btn-primary" id="topicCmtSend">Ответить</button>'
           :'<div class="comm-req-empty">Комментарии ограничены в этом сообществе</div>')+'</div>';
     box.querySelector('#topicBack').addEventListener('click',()=>{commTopicId=null;renderCommunityPage()});
+    const delT=box.querySelector('.comm-topic-del-open');
+    if(delT)delT.addEventListener('click',()=>{
+      askConfirm('Удалить это обсуждение?','Удалить',()=>{
+        commTopicId=null;
+        commPatch(cm.id,q=>{q.topics=(q.topics||[]).filter(x=>String(x.id)!==String(t.id))});
+      });
+    });
+    box.querySelectorAll('.comm-mini-del').forEach(b=>b.addEventListener('click',()=>{
+      const i=+b.dataset.i;
+      commPatch(cm.id,q=>{const tt=(q.topics||[]).find(x=>String(x.id)===String(t.id));if(tt)tt.comments=(tt.comments||[]).filter((x,xi)=>xi!==i)});
+    }));
     const send=box.querySelector('#topicCmtSend');
     if(send)send.addEventListener('click',async()=>{
       const ta=box.querySelector('#topicCmt');
@@ -1103,7 +1127,8 @@ function commRenderDiscuss(box,cm){
     (topics.length?'<div class="card comm-topic-list">'+topics.map(t=>
       '<div class="person comm-topic-row" data-id="'+t.id+'">'+avStr(userById(t.authorId),'grid')+
       '<div style="flex:1;min-width:0"><div class="person-name">'+escapeHTML(t.title)+'</div>'+
-      '<div class="person-sub">'+escapeHTML((userById(t.authorId)||{}).name||'участник')+' · ответов: '+((t.comments||[]).length)+'</div></div></div>').join('')+'</div>'
+      '<div class="person-sub">'+escapeHTML((userById(t.authorId)||{}).name||'участник')+' · ответов: '+((t.comments||[]).length)+'</div></div>'+
+      (mgr?'<button class="btn-ghost comm-topic-del" title="Удалить обсуждение">✕</button>':'')+'</div>').join('')+'</div>'
     :'<div class="card empty">Обсуждений пока нет'+(can?' — создайте первое!':'')+'</div>');
   const add=box.querySelector('#secTopicAdd');
   if(add)add.addEventListener('click',()=>{const f=box.querySelector('#topicForm');f.style.display=f.style.display==='none'?'block':'none'});
@@ -1114,8 +1139,14 @@ function commRenderDiscuss(box,cm){
     if(!title||!text){toast('Заполните заголовок и сообщение');return}
     commPatch(cm.id,q=>{q.topics=q.topics||[];q.topics.unshift({id:uid(),title,text,authorId:session,time:Date.now(),comments:[]})}).then(()=>{commTopicId=null;toast('Обсуждение создано')});
   });
-  box.querySelectorAll('.comm-topic-row').forEach(r=>r.addEventListener('click',()=>{
+  box.querySelectorAll('.comm-topic-row').forEach(r=>r.addEventListener('click',e=>{
+    if(e.target.closest('.comm-topic-del'))return;
     commTopicId=r.dataset.id;renderCommunityPage();
+  }));
+  box.querySelectorAll('.comm-topic-del').forEach(b=>b.addEventListener('click',e=>{
+    e.stopPropagation();
+    const id=b.closest('.comm-topic-row').dataset.id;
+    askConfirm('Удалить это обсуждение?','Удалить',()=>commPatch(cm.id,q=>{q.topics=(q.topics||[]).filter(x=>String(x.id)!==String(id))}));
   }));
 }
 
@@ -1161,7 +1192,7 @@ function commRenderMoments(box,cm){
 /* ----- СТАТЬИ ----- */
 function commRenderArticles(box,cm){
   const list=cm.articles||[];
-  const can=commCanPost(cm);
+  const can=commCanPost(cm),mgr=commCanManage(cm);
   if(commArtId){
     const a=list.find(x=>String(x.id)===String(commArtId));
     if(!a){commArtId=null;return commRenderArticles(box,cm)}
@@ -1169,8 +1200,16 @@ function commRenderArticles(box,cm){
       '<div class="card comm-article">'+(a.cover?'<div class="comm-article-cover" style="background-image:url('+a.cover+')"></div>':'')+
       '<h3>'+escapeHTML(a.title)+'</h3>'+
       '<div class="person-sub">'+escapeHTML((userById(a.authorId)||{}).name||'участник')+' · '+fmtDate(new Date(a.time))+'</div>'+
-      '<div class="comm-article-text">'+escapeHTML(a.text).split('\n').map(x=>x?'<p>'+x+'</p>':'').join('')+'</div></div>';
+      '<div class="comm-article-text">'+escapeHTML(a.text).split('\n').map(x=>x?'<p>'+x+'</p>':'').join('')+'</div>'+
+      (mgr||a.authorId===session?'<button class="btn-ghost comm-art-del-open">🗑 Удалить статью</button>':'')+'</div>';
     box.querySelector('#artBack').addEventListener('click',()=>{commArtId=null;renderCommunityPage()});
+    const delA=box.querySelector('.comm-art-del-open');
+    if(delA)delA.addEventListener('click',()=>{
+      askConfirm('Удалить эту статью?','Удалить',()=>{
+        commArtId=null;
+        commPatch(cm.id,q=>{q.articles=(q.articles||[]).filter(x=>String(x.id)!==String(a.id))});
+      });
+    });
     return;
   }
   box.innerHTML=commSecHead('📝 Статьи сообщества','secArtAdd','Написать статью',can)+
@@ -1183,8 +1222,10 @@ function commRenderArticles(box,cm){
     (list.length?'<div class="comm-art-list">'+list.map(a=>
       '<div class="card comm-art-card" data-id="'+a.id+'">'+
         (a.cover?'<div class="comm-art-thumb" style="background-image:url('+a.cover+')"></div>':'<div class="comm-art-thumb comm-art-noimg">📝</div>')+
-        '<div><div class="person-name">'+escapeHTML(a.title)+'</div>'+
-        '<div class="person-sub">'+escapeHTML((userById(a.authorId)||{}).name||'участник')+' · '+fmtDate(new Date(a.time))+'</div></div></div>').join('')+'</div>'
+        '<div style="flex:1;min-width:0"><div class="person-name">'+escapeHTML(a.title)+'</div>'+
+        '<div class="person-sub">'+escapeHTML((userById(a.authorId)||{}).name||'участник')+' · '+fmtDate(new Date(a.time))+'</div></div>'+
+        (mgr||a.authorId===session?'<button class="btn-ghost comm-art-del" title="Удалить статью">✕</button>':'')+
+      '</div>').join('')+'</div>'
     :'<div class="card empty">Статей пока нет'+(can?' — напишите первую!':'')+'</div>');
   const add=box.querySelector('#secArtAdd');
   if(add)add.addEventListener('click',()=>{const f=box.querySelector('#artForm');f.style.display=f.style.display==='none'?'block':'none'});
@@ -1201,22 +1242,30 @@ function commRenderArticles(box,cm){
     await commPatch(cm.id,q=>{q.articles=q.articles||[];q.articles.unshift({id:uid(),title,text,cover,authorId:session,time:Date.now()})});
     toast('Статья опубликована');
   });
-  box.querySelectorAll('.comm-art-card').forEach(r=>r.addEventListener('click',()=>{
+  box.querySelectorAll('.comm-art-card').forEach(r=>r.addEventListener('click',e=>{
+    if(e.target.closest('.comm-art-del'))return;
     commArtId=r.dataset.id;renderCommunityPage();
+  }));
+  box.querySelectorAll('.comm-art-del').forEach(b=>b.addEventListener('click',e=>{
+    e.stopPropagation();
+    const id=b.closest('.comm-art-card').dataset.id;
+    askConfirm('Удалить эту статью?','Удалить',()=>commPatch(cm.id,q=>{q.articles=(q.articles||[]).filter(x=>String(x.id)!==String(id))}));
   }));
 }
 
 /* ----- ЧАТ ----- */
 function commRenderChat(box,cm){
   const msgs=cm.chat||[];
-  const can=commCanPost(cm);
+  const can=commCanPost(cm),mgr=commCanManage(cm);
   box.innerHTML='<div class="card comm-chat">'+
     '<h4>🗨️ Чат сообщества</h4>'+
     '<div class="comm-chat-list" id="commChatList">'+
       (msgs.length?msgs.map(m=>{const u=userById(m.authorId);
         return '<div class="comm-cmt'+(m.authorId===session?' mine':'')+'">'+avStr(u,'s')+
-        '<div><b>'+escapeHTML(u?u.name:'участник')+'</b> <span class="comm-cmt-time">'+commTimeStr(m.time)+'</span>'+
-        '<div>'+escapeHTML(m.text)+'</div></div></div>'}).join('')
+        '<div style="flex:1;min-width:0"><b>'+escapeHTML(u?u.name:'участник')+'</b> <span class="comm-cmt-time">'+commTimeStr(m.time)+'</span>'+
+        '<div>'+escapeHTML(m.text)+'</div></div>'+
+        ((mgr||m.authorId===session)?'<button class="comm-mini-del comm-chat-del" data-id="'+m.id+'" title="Удалить сообщение">✕</button>':'')+
+        '</div>'}).join('')
       :'<div class="comm-req-empty">Сообщений пока нет — напишите первое!</div>')+
     '</div>'+
     (can?'<div class="comm-chat-input"><textarea id="chatMsg" rows="1" placeholder="Сообщение в чат сообщества…"></textarea>'+
@@ -1225,6 +1274,10 @@ function commRenderChat(box,cm){
   '</div>';
   const listEl=box.querySelector('#commChatList');
   listEl.scrollTop=listEl.scrollHeight;
+  box.querySelectorAll('.comm-chat-del').forEach(b=>b.addEventListener('click',()=>{
+    const id=b.dataset.id;
+    commPatch(cm.id,q=>{q.chat=(q.chat||[]).filter(x=>String(x.id)!==String(id))});
+  }));
   const send=box.querySelector('#chatSend');
   if(send)send.addEventListener('click',async()=>{
     const ta=box.querySelector('#chatMsg');
