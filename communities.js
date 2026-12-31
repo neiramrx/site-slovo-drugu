@@ -1023,12 +1023,12 @@ function commRenderMusic(box,cm){
     (tracks.length?'<div class="card comm-music-list">'+tracks.map(m=>
       '<div class="comm-music-row" data-mid="'+m.id+'">'+
         '<button class="comm-play" type="button">▶</button>'+
-        '<span class="comm-music-cov'+(m.cover?'':' comm-music-cov-ic')+'"'+(m.cover?' style="background-image:url('+m.cover+')"':'')+'>🎵</span>'+
+        '<span class="comm-music-cov'+(m.cover?'':' comm-music-cov-ic')+'"'+(m.cover?' style="background-image:url('+m.cover+')"':'')+'>'+(m.cover?'':'🎵')+'</span>'+
         '<div class="comm-music-info"><div class="comm-music-name">'+escapeHTML(m.name)+'</div>'+
         (m.artist?'<div class="comm-music-artist">'+escapeHTML(m.artist)+'</div>':'')+
         '<div class="person-sub"><span class="comm-music-time">'+commFmtTime(m.dur||0)+'</span></div>'+
         '<div class="comm-music-track"><div class="comm-music-bar"></div><div class="comm-music-knob"></div></div></div>'+
-        (commCanManage(cm)?'<button class="btn-ghost comm-music-edit" title="Изменить">✎</button><button class="btn-ghost comm-music-del" title="Удалить">✕</button>':'')+
+        (commCanManage(cm)?'<button class="btn-ghost comm-music-del" title="Удалить">✕</button>':'')+
       '</div>').join('')+'</div>'
     :'<div class="card empty">Треков пока нет'+(commCanPost(cm)?' — загрузите первый!':'')+'</div>');
   commEnsureAudio();
@@ -1041,11 +1041,6 @@ function commRenderMusic(box,cm){
     });
     const del=r.querySelector('.comm-music-del');
     if(del)del.addEventListener('click',()=>commPatch(cm.id,q=>{q.music=(q.music||[]).filter(x=>String(x.id)!==r.dataset.mid)}));
-    const ed=r.querySelector('.comm-music-edit');
-    if(ed)ed.addEventListener('click',()=>{
-      const m=(cm.music||[]).find(x=>String(x.id)===r.dataset.mid);
-      if(m)commMusicModal(cm,m);
-    });
     /* Перемотка: клик по полосе и перетаскивание */
     const track=r.querySelector('.comm-music-track');
     if(track){
