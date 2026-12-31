@@ -1076,16 +1076,6 @@ function commMusicModal(cm){
   });
 }
 
-  box.querySelectorAll('.comm-music-row').forEach(r=>{
-    r.querySelector('.comm-play').addEventListener('click',()=>{
-      const m=(cm.music||[]).find(x=>String(x.id)===r.dataset.mid);
-      if(m)commMusicToggle(m);
-    });
-    const del=r.querySelector('.comm-music-del');
-    if(del)del.addEventListener('click',()=>commPatch(cm.id,q=>{q.music=(q.music||[]).filter(x=>String(x.id)!==r.dataset.mid)}));
-  });
-}
-
 /* ----- ТОВАРЫ ----- */
 function commRenderGoods(box,cm){
   const goods=cm.goods||[];
