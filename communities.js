@@ -12,10 +12,8 @@ function commCanPost(cm){return !!session&&(commCanManage(cm)||(cm.members||[]).
 function commIsClosed(cm){return !!cm.closed}
 function commCanSee(cm){return !commIsClosed(cm)||commCanManage(cm)||(cm.members||[]).includes(session)}
 function commAvaHTML(cm,cls){
-  const glow=(cls==='m'||cls==='l')?' comm-ava-glow':'';
-  const style=cm.ava?'':' style="background:'+commGrad(cm)+'"';
-  const inner=cm.ava?'<img src="'+cm.ava+'" alt="">':'🏰';
-  return '<span class="comm-ava-wrap'+glow+'"><span class="comm-ava '+cls+'"'+style+'>'+inner+'</span></span>';
+  if(cm.ava)return '<span class="comm-ava '+cls+'"><img src="'+cm.ava+'" alt=""></span>';
+  return '<span class="comm-ava '+cls+'" style="background:'+commGrad(cm)+'">🏰</span>';
 }
 function commCoverStyle(cm){return cm.cover?('background-image:url('+cm.cover+')'):('background:'+commGrad(cm))}
 function commCoverPageStyle(cm){return cm.cover?('background:#0b0f0c;--cimg:url('+cm.cover+')'):('background:'+commGrad(cm))}
@@ -213,7 +211,10 @@ function renderCommunityPage(){
   else if(commIsClosed(cm))joinBtn=isRequested?'<button class="btn-ghost comm-head-sent" disabled>✓ Заявка отправлена</button>'
                                              :'<button class="btn-primary comm-head-join">🔒 Подать заявку</button>';
   else joinBtn='<button class="btn-primary comm-head-join">Вступить</button>';
-  const secTiles=COMM_SECTIONS.map(s=>
+  const secOn=(cm.sections&&cm.sections.length)?cm.sections:COMM_SECTIONS.map(s=>s.t);
+  const visibleSecs=COMM_SECTIONS.filter(s=>secOn.includes(s.t));
+  if(!['wall','info','members'].includes(commTab)&&!visibleSecs.some(s=>s.t===commTab))commTab='wall';
+  const secTiles=visibleSecs.map(s=>
     '<button class="comm-sec'+(commTab===s.t?' active':'')+'" data-t="'+s.t+'">'+
       '<span class="comm-sec-ico">'+s.i+'</span><span>'+s.n+'</span></button>').join('');
   v.innerHTML=
@@ -615,6 +616,8 @@ function commEnsureModal(){
       '</select>'+
       '<label class="comm-mgr-check"><input type="checkbox" id="cmgrNoComm"><span>Запретить комментарии (записи комментирует только администрация)</span></label>'+
       '<label class="comm-mgr-check"><input type="checkbox" id="cmgrHide"><span>Скрыть список участников (показывать только их число)</span></label>'+
+      '<div class="comm-mgr-h">Разделы сообщества</div>'+
+      '<div id="cmgrSections" class="comm-mgr-secs"></div>'+
       '<div class="comm-mgr-h">Заявки на вступление</div>'+
       '<div id="cmgrReqs"></div>'+
       '<div class="comm-mgr-h">📊 Статистика посещений</div>'+
@@ -673,11 +676,19 @@ function commManage(cm){
   ov.querySelector('#cmgrAge').value=String(cm.age||0);
   ov.querySelector('#cmgrNoComm').checked=!!cm.noComments;
   ov.querySelector('#cmgrHide').checked=!!cm.hideMembers;
+  commRenderSecs(ov);
   mgrAva=null;mgrCover=null;
   commMgrPreview();
   commRenderReqs(ov);
   commRenderStats(ov);
   ov.classList.add('open');
+}
+function commRenderSecs(ov){
+  const cm=commById(commPageId);
+  const box=ov.querySelector('#cmgrSections');if(!box||!cm)return;
+  const on=(cm.sections&&cm.sections.length)?cm.sections:COMM_SECTIONS.map(s=>s.t);
+  box.innerHTML=COMM_SECTIONS.map(s=>
+    '<label class="comm-mgr-check"><input type="checkbox" data-sec="'+s.t+'"'+(on.includes(s.t)?' checked':'')+'><span>'+s.i+' '+s.n+'</span></label>').join('');
 }
 function commRenderReqs(ov){
   const cm=commById(commPageId);
@@ -740,6 +751,8 @@ async function commSaveManage(){
       q.age=+ov.querySelector('#cmgrAge').value||0;
       q.noComments=ov.querySelector('#cmgrNoComm').checked;
       q.hideMembers=ov.querySelector('#cmgrHide').checked;
+      const secs=[...ov.querySelectorAll('#cmgrSections input:checked')].map(x=>x.dataset.sec);
+      q.sections=secs.length?secs:COMM_SECTIONS.map(x=>x.t);
       if(mgrAva)q.ava=mgrAva;
       if(mgrCover)q.cover=mgrCover;
     }
@@ -927,33 +940,35 @@ function commLightbox(list,i){
 
 /* ----- ФОТО ----- */
 function commRenderPhoto(box,cm){
-  const media=cm.media||[];
+  const media=(cm.media||[]).map(x=>typeof x==='string'?{src:x,kind:'photo'}:x);
   const can=commCanPost(cm),mgr=commCanManage(cm);
-  box.innerHTML=commSecHead('📷 Фото сообщества','secPhotoAdd','Загрузить фото',can)+
-    (media.length?'<div class="comm-photo-grid">'+media.map(u=>
-      '<div class="comm-photo-cell" data-u="'+u+'"><img src="'+u+'" alt="" loading="lazy">'+
-      (mgr?'<button class="comm-photo-del" title="Удалить фото">✕</button>':'')+'</div>').join('')+'</div>'
-    :'<div class="card empty">Фотографий пока нет'+(can?' — загрузите первое!':'')+'</div>');
+  box.innerHTML=commSecHead('🖼️ Фото и видео сообщества','secPhotoAdd','Загрузить',can)+
+    (media.length?'<div class="comm-photo-grid">'+media.map((m,i2)=>
+      (m.kind==='video'
+        ?'<div class="comm-photo-cell comm-photo-vid" data-i="'+i2+'"><video src="'+m.src+'" muted preload="metadata"></video><span class="comm-vid-badge">▶</span>'
+        :'<div class="comm-photo-cell" data-i="'+i2+'"><img src="'+m.src+'" alt="" loading="lazy">')+
+      (mgr?'<button class="comm-photo-del" title="Удалить">✕</button>':'')+'</div>').join('')+'</div>'
+    :'<div class="card empty">Пока ничего нет'+(can?' — загрузите фото или видео!':'')+'</div>');
   const add=box.querySelector('#secPhotoAdd');
-  if(add)add.addEventListener('click',()=>commPickFile('image/*',async f=>{
+  if(add)add.addEventListener('click',()=>commPickFile('image/*,video/*',async f=>{
     if(f.size>48*1024*1024){toast('Файл больше 48 МБ');return}
-    toast('Загружаю фото…');
-    const url=await uploadSafe(f,typeof extOf==='function'?extOf(f):'.jpg');
+    const kind=/^video\//.test(f.type||'')?'video':'photo';
+    toast('Загружаю '+(kind==='video'?'видео':'фото')+'…');
+    const url=await uploadSafe(f,kind==='video'?'.mp4':(typeof extOf==='function'?extOf(f):'.jpg'));
     if(!url)return;
-    await commPatch(cm.id,q=>{q.media=q.media||[];q.media.push(url)});
-    toast('Фото добавлено');
+    await commPatch(cm.id,q=>{q.media=q.media||[];q.media.push({src:url,kind})});
+    toast(kind==='video'?'Видео добавлено':'Фото добавлено');
   }));
   box.querySelectorAll('.comm-photo-cell').forEach(c=>c.addEventListener('click',e=>{
     if(e.target.closest('.comm-photo-del'))return;
-    const urls=[...box.querySelectorAll('.comm-photo-cell')].map(x=>x.dataset.u);
-    commLightbox(urls,urls.indexOf(c.dataset.u));
+    commOpenMedia(cm,media,+c.dataset.i);
   }));
   box.querySelectorAll('.comm-photo-del').forEach(b=>b.addEventListener('click',e=>{
     e.stopPropagation();
-    const url=b.closest('.comm-photo-cell').dataset.u;
-    askConfirm('Удалить это фото?','Удалить',async()=>{
-      await commPatch(cm.id,q=>{q.media=(q.media||[]).filter(x=>x!==url)});
-      toast('Фото удалено');
+    const idx=+b.closest('.comm-photo-cell').dataset.i;
+    askConfirm('Удалить этот файл?','Удалить',async()=>{
+      await commPatch(cm.id,q=>{q.media=(q.media||[]).filter((x,xi)=>xi!==idx)});
+      toast('Удалено');
     });
   }));
 }
@@ -1338,4 +1353,84 @@ function commRenderEvents(box,cm){
     const id=b.dataset.id;
     askConfirm('Удалить это событие?','Удалить',()=>commPatch(cm.id,q=>{q.events=(q.events||[]).filter(x=>x.id!==id)}));
   }));
+}
+
+/* ============ СООБЩЕСТВА v7 — просмотр медиа на весь экран с комментариями ============ */
+function commOpenMedia(cm,items,idx){
+  if(!session){openAuth();return}
+  let i=idx;
+  const ov=document.createElement('div');
+  ov.className='modal-overlay open comm-media-ov';
+  document.body.appendChild(ov);
+  function close(){ov.remove()}
+  function drawCmts(){
+    const list=ov.querySelector('#cmCmtList');if(!list)return;
+    const it=items[i];if(!it)return;
+    const arr=((cm.mcomments||{})[it.src]||[]);
+    list.innerHTML=arr.length?arr.map(c=>{const u=userById(c.authorId);
+      return '<div class="comm-cmt">'+avStr(u,'s')+'<div style="flex:1;min-width:0"><b>'+escapeHTML(u?u.name:'участник')+'</b> <span class="comm-cmt-time">'+commTimeStr(c.time)+'</span><div>'+linkify(c.text)+'</div></div></div>'}).join('')
+      :'<div class="comm-req-empty">Комментариев пока нет — напишите первый!</div>';
+    list.scrollTop=list.scrollHeight;
+  }
+  function draw(){
+    const it=items[i];
+    if(!it){close();return}
+    const media=it.kind==='video'
+      ?'<video src="'+it.src+'" controls autoplay playsinline></video>'
+      :'<img src="'+it.src+'" alt="">';
+    ov.innerHTML='<div class="comm-media-box card">'+
+      '<button class="modal-close cm-mx" type="button">✕</button>'+
+      '<div class="comm-media-stage">'+
+        (items.length>1?'<button class="lb-prev" type="button">‹</button>':'')+
+        media+
+        (items.length>1?'<button class="lb-next" type="button">›</button>':'')+
+      '</div>'+
+      '<div class="comm-media-side">'+
+        '<div class="comm-media-side-head">💬 Комментарии</div>'+
+        '<div class="comm-media-cmts" id="cmCmtList"></div>'+
+        (commCanComment(cm)
+          ?'<div class="comm-media-input"><textarea id="cmCmtText" rows="2" placeholder="Написать комментарий…"></textarea><button class="btn-primary" id="cmCmtSend" type="button">➤</button></div>'
+          :'<div class="comm-req-empty">Комментарии ограничены в этом сообществе</div>')+
+      '</div>'+
+    '</div>';
+    ov.querySelector('.cm-mx').addEventListener('click',close);
+    ov.addEventListener('click',e=>{if(e.target===ov)close()});
+    const p=ov.querySelector('.lb-prev'),n=ov.querySelector('.lb-next');
+    if(p)p.addEventListener('click',()=>{i=(i-1+items.length)%items.length;draw()});
+    if(n)n.addEventListener('click',()=>{i=(i+1)%items.length;draw()});
+    drawCmts();
+    const ta=ov.querySelector('#cmCmtText');
+    if(ta){
+      const send=ov.querySelector('#cmCmtSend');
+      if(typeof attachEmoji==='function')attachEmoji(ta,ov.querySelector('.comm-media-input'),send);
+      send.addEventListener('click',async()=>{
+        const text=ta.value.trim();if(!text)return;
+        await siteMutate(s=>{
+          const q=s.comms.find(x=>x.id===cm.id);if(!q)return s;
+          q.mcomments=q.mcomments||{};
+          const arr=q.mcomments[it.src]=q.mcomments[it.src]||[];
+          arr.push({authorId:session,text,time:Date.now()});
+          return s;
+        });
+        const cm2=commById(cm.id);
+        if(cm2)cm.mcomments=cm2.mcomments;
+        ta.value='';drawCmts();
+      });
+      ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send.click()}});
+    }
+    if(commCanManage(cm)){
+      const del=document.createElement('button');
+      del.className='btn-ghost comm-media-del';del.textContent='🗑 Удалить файл';
+      del.addEventListener('click',()=>{
+        askConfirm('Удалить этот файл из сообщества?','Удалить',async()=>{
+          await commPatch(cm.id,q=>{q.media=(q.media||[]).filter((x,xi)=>xi!==i)});
+          items.splice(i,1);
+          if(!items.length){close();return}
+          i=i%items.length;draw();
+        });
+      });
+      ov.querySelector('.comm-media-side').appendChild(del);
+    }
+  }
+  draw();
 }

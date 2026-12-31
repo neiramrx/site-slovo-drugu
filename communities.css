@@ -116,20 +116,6 @@
 .crop-prev-card{border-radius:12px;overflow:hidden;border:1px solid var(--border);max-width:280px}
 .crop-prev-avarow{display:flex;gap:14px;align-items:center;padding:6px 0}
 
-/* Свечение аватарки градиентом сайта (v5 — свет сзади кружочка) */
-.comm-ava{position:relative;isolation:isolate}
-.comm-ava::before{content:'';position:absolute;inset:-8px;border-radius:50%;z-index:-1;pointer-events:none;
-  background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2));
-  filter:blur(10px);opacity:.85}
-.comm-ava::after{content:'';position:absolute;inset:-3px;border-radius:50%;z-index:-1;pointer-events:none;
-  background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2))}
-.comm-mgr-ava{position:relative;isolation:isolate}
-.comm-mgr-ava::before{content:'';position:absolute;inset:-8px;border-radius:50%;z-index:-1;pointer-events:none;
-  background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2));
-  filter:blur(10px);opacity:.85}
-.comm-mgr-ava::after{content:'';position:absolute;inset:-3px;border-radius:50%;z-index:-1;pointer-events:none;
-  background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2))}
-
 /* ============ СООБЩЕСТВА v4 — разделы ============ */
 .comm-sections{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-bottom:14px}
 .comm-sec{display:flex;flex-direction:column;gap:7px;align-items:center;padding:12px 4px 10px;border-radius:14px;background:var(--panel2);border:1px solid var(--border);font-size:11.5px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap;overflow:hidden}
@@ -210,3 +196,28 @@
 /* Аватарки в комментариях и чате — компактные */
 .comm-cmt>*:first-child{width:34px;height:34px;flex:0 0 34px;border-radius:50%;overflow:hidden;display:grid;place-items:center}
 .comm-cmt>*:first-child img{width:100%;height:100%;object-fit:cover}
+
+/* ============ СООБЩЕСТВА v7 — разделы в настройках и просмотр медиа ============ */
+.comm-mgr-secs{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.comm-photo-vid{position:relative}
+.comm-photo-vid video{width:100%;height:100%;object-fit:cover;display:block}
+.comm-vid-badge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.55);display:grid;place-items:center;font-size:17px;color:#fff;pointer-events:none;border:1px solid rgba(255,255,255,.3)}
+.comm-media-ov{z-index:600}
+.comm-media-box{display:flex;width:min(1100px,96vw);height:min(86vh,780px);padding:0;overflow:hidden;position:relative}
+.comm-media-stage{flex:1;min-width:0;background:#000;display:grid;place-items:center;position:relative}
+.comm-media-stage img,.comm-media-stage video{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+.comm-media-stage .lb-prev,.comm-media-stage .lb-next{position:absolute;top:50%;transform:translateY(-50%);z-index:3;font-size:26px;padding:6px 14px;background:rgba(0,0,0,.45);border-radius:10px;color:#fff}
+.comm-media-stage .lb-prev{left:8px}
+.comm-media-stage .lb-next{right:8px}
+.comm-media-side{flex:0 0 320px;display:flex;flex-direction:column;border-left:1px solid var(--border);background:var(--panel);min-height:0}
+.comm-media-side-head{padding:12px 14px;font-weight:800;font-size:14px;border-bottom:1px solid var(--border)}
+.comm-media-cmts{flex:1;overflow-y:auto;padding:6px 14px;min-height:0}
+.comm-media-input{display:flex;gap:8px;align-items:flex-end;padding:10px;border-top:1px solid var(--border)}
+.comm-media-input textarea{flex:1}
+.comm-media-input button{padding:9px 14px}
+.comm-media-del{margin:0 10px 10px}
+@media(max-width:860px){
+  .comm-media-box{flex-direction:column;width:96vw;height:auto;max-height:94vh;overflow-y:auto}
+  .comm-media-stage{min-height:44vh}
+  .comm-media-side{flex:0 0 auto;max-height:40vh;border-left:none;border-top:1px solid var(--border)}
+}
