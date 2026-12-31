@@ -12,8 +12,10 @@ function commCanPost(cm){return !!session&&(commCanManage(cm)||(cm.members||[]).
 function commIsClosed(cm){return !!cm.closed}
 function commCanSee(cm){return !commIsClosed(cm)||commCanManage(cm)||(cm.members||[]).includes(session)}
 function commAvaHTML(cm,cls){
-  if(cm.ava)return '<span class="comm-ava '+cls+'"><img src="'+cm.ava+'" alt=""></span>';
-  return '<span class="comm-ava '+cls+'" style="background:'+commGrad(cm)+'">🏰</span>';
+  const glow=(cls==='m'||cls==='l')?' comm-ava-glow':'';
+  const style=cm.ava?'':' style="background:'+commGrad(cm)+'"';
+  const inner=cm.ava?'<img src="'+cm.ava+'" alt="">':'🏰';
+  return '<span class="comm-ava-wrap'+glow+'"><span class="comm-ava '+cls+'"'+style+'>'+inner+'</span></span>';
 }
 function commCoverStyle(cm){return cm.cover?('background-image:url('+cm.cover+')'):('background:'+commGrad(cm))}
 function commCoverPageStyle(cm){return cm.cover?('background:#0b0f0c;--cimg:url('+cm.cover+')'):('background:'+commGrad(cm))}
@@ -595,7 +597,7 @@ function commEnsureModal(){
       '<div class="comm-mgr-title">⚙ Управление сообществом</div>'+
       '<div class="comm-mgr-media">'+
         '<div class="comm-mgr-media-block"><div class="comm-mgr-cover" id="cmgrCoverPrev"></div><button class="btn-ghost" id="cmgrCoverBtn">🖼 Обложка</button></div>'+
-        '<div class="comm-mgr-media-block"><div class="comm-mgr-ava" id="cmgrAvaPrev">🏰</div><button class="btn-ghost" id="cmgrAvaBtn">Аватар</button></div>'+
+        '<div class="comm-mgr-media-block"><span class="comm-ava-wrap comm-ava-glow"><span class="comm-mgr-ava" id="cmgrAvaPrev">🏰</span></span><button class="btn-ghost" id="cmgrAvaBtn">Аватар</button></div>'+
       '</div>'+
       '<input id="cmgrName" placeholder="Название сообщества" maxlength="60">'+
       '<select id="cmgrType"></select>'+

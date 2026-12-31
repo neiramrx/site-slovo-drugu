@@ -195,3 +195,18 @@
 .comm-topic-del,.comm-art-del{font-size:12px;padding:6px 10px;flex:0 0 auto}
 .comm-mini-del{background:var(--panel2);color:var(--muted);border:1px solid var(--border)}
 .comm-mini-del:hover{background:#e5484d;color:#fff;border-color:#e5484d}
+
+/* ============ СООБЩЕСТВА v6 — свечение с пульсацией и компактный чат ============ */
+.comm-ava-wrap{position:relative;display:inline-grid;place-items:center;border-radius:50%;isolation:isolate}
+.comm-ava-wrap.comm-ava-glow::before{content:'';position:absolute;inset:-9px;border-radius:50%;z-index:-1;pointer-events:none;
+  background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2));
+  filter:blur(10px);animation:commGlowPulse 3.4s ease-in-out infinite}
+.comm-ava-wrap.comm-ava-glow::after{content:'';position:absolute;inset:-3px;border-radius:50%;z-index:-1;pointer-events:none;
+  background:conic-gradient(from 210deg,var(--accent2),var(--accent),#8b5cf6,var(--accent2));
+  animation:commGlowRing 3.4s ease-in-out infinite}
+@keyframes commGlowPulse{0%,100%{opacity:.5;filter:blur(9px)}50%{opacity:1;filter:blur(14px)}}
+@keyframes commGlowRing{0%,100%{opacity:.65}50%{opacity:1}}
+
+/* Аватарки в комментариях и чате — компактные */
+.comm-cmt>*:first-child{width:34px;height:34px;flex:0 0 34px;border-radius:50%;overflow:hidden;display:grid;place-items:center}
+.comm-cmt>*:first-child img{width:100%;height:100%;object-fit:cover}
