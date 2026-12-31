@@ -234,8 +234,9 @@
 /* ============ СООБЩЕСТВА v9 — перемотка, громкость, удаление комментариев ============ */
 .comm-music-track{position:relative;height:8px;border-radius:4px;cursor:pointer;touch-action:none;overflow:visible}
 .comm-music-track .comm-music-bar{transition:none}
-.comm-music-track::after{content:'';position:absolute;right:0;top:50%;transform:translate(50%,-50%);width:12px;height:12px;border-radius:50%;background:#fff;opacity:0;transition:opacity .15s;pointer-events:none;box-shadow:0 0 6px rgba(0,0,0,.45)}
-.comm-music-row:hover .comm-music-track::after,.comm-music-row.playing .comm-music-track::after{opacity:1}
+/* Ползунок перемотки — один, на реальном моменте воспроизведения */
+.comm-music-knob{position:absolute;top:50%;left:0;width:12px;height:12px;border-radius:50%;background:#fff;transform:translateY(-50%);opacity:0;transition:opacity .15s;pointer-events:none;box-shadow:0 0 6px rgba(0,0,0,.45)}
+.comm-music-row:hover .comm-music-knob,.comm-music-row.playing .comm-music-knob{opacity:1}
 .comm-music-vol{display:none;gap:8px;align-items:center;margin-top:7px}
 .comm-music-row.playing .comm-music-vol{display:flex}
 .comm-vol-ico{font-size:13px;flex:0 0 auto}
@@ -244,26 +245,33 @@
 .comm-vol-knob{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:#fff;transform:translateY(-50%);left:calc(80% - 7px);pointer-events:none;box-shadow:0 0 6px rgba(0,0,0,.4)}
 .cm-cmt-del{align-self:center}
 
-/* ============ СООБЩЕСТВА v10 — громкость, градиент названия, обложка трека ============ */
-.comm-music-vol{display:none;gap:8px;align-items:center;margin-top:6px;user-select:none}
-.comm-music-row.playing .comm-music-vol{display:flex}
-.comm-vol-ico{font-size:13px;flex:0 0 auto}
-.comm-vol-track{flex:1;position:relative;height:10px;border-radius:5px;background:rgba(127,127,160,.25);touch-action:none;cursor:pointer}
-.comm-vol-bar{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(90deg,var(--accent),var(--accent2));pointer-events:none}
-.comm-vol-knob{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:#fff;transform:translateY(-50%);pointer-events:none;box-shadow:0 0 6px rgba(0,0,0,.4)}
-.comm-music-knob{position:absolute;top:50%;left:-6px;width:12px;height:12px;border-radius:50%;background:#fff;transform:translateY(-50%);opacity:0;transition:opacity .15s;pointer-events:none;box-shadow:0 0 6px rgba(0,0,0,.45)}
-.comm-music-row:hover .comm-music-knob,.comm-music-row.playing .comm-music-knob{opacity:1}
+/* ============ СООБЩЕСТВА v10 — обложка трека, градиент названия, компактные смайлики, большой просмотр ============ */
+.comm-music-cov{width:44px;height:44px;border-radius:10px;flex:0 0 44px;background:var(--panel2) center/cover no-repeat;display:grid;place-items:center;overflow:hidden}
+.comm-music-cov-ic{color:var(--muted);font-size:18px}
 .comm-music-row.playing .comm-music-name{background:linear-gradient(90deg,var(--accent),var(--accent2),#8b5cf6,var(--accent));background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:commNameGrad 5s linear infinite}
 @keyframes commNameGrad{0%{background-position:0% 50%}100%{background-position:250% 50%}}
-.comm-music-cov{width:44px;height:44px;border-radius:10px;flex:0 0 44px;background-color:var(--panel2);background-size:cover;background-position:center;background-repeat:no-repeat;display:grid;place-items:center;overflow:hidden;position:relative}
-.comm-music-cov img{width:100%;height:100%;object-fit:cover}
-.comm-music-cov-ic{color:var(--muted);font-size:18px}
 .comm-track-cover-row{display:flex;gap:12px;align-items:center;margin:4px 0 10px}
-.comm-track-cover{width:56px;height:56px;border-radius:12px;border:1px dashed var(--border);background-color:var(--panel2);display:grid;place-items:center;cursor:pointer;overflow:hidden;padding:0;flex:0 0 56px}
+.comm-track-cover{width:56px;height:56px;border-radius:12px;border:1px dashed var(--border);background:var(--panel2);display:grid;place-items:center;cursor:pointer;overflow:hidden;padding:0;flex:0 0 56px}
 .comm-track-cover img{width:100%;height:100%;object-fit:cover}
 .comm-track-cover:hover{border-color:var(--accent2)}
-.comm-track-cover-ico{font-size:22px;pointer-events:none}
-.comm-track-cover-hint{display:flex;flex-direction:column;gap:2px;font-size:13px;flex:1;min-width:0}
+.comm-track-cover-ico{color:var(--muted);font-size:18px}
+.comm-track-cover-hint{display:flex;flex-direction:column;gap:2px;font-size:13px;flex:1;min-width:0;text-align:left}
 .comm-track-cover-hint span{font-size:11.5px;color:var(--muted)}
-.comm-track-cover-x{flex:0 0 auto;font-size:12px;padding:6px 9px}
-.cm-cmt-del{align-self:center}
+.comm-track-cover-x{width:30px;height:30px;flex:0 0 30px;border-radius:50%;background:var(--panel2);border:1px solid var(--border);color:var(--muted);font-size:12px;cursor:pointer;padding:0}
+.comm-track-cover-x:hover{background:#e5484d;color:#fff;border-color:#e5484d}
+
+/* Смайлики в просмотрщике: кнопка по центру, панель — по ширине, прокрутка только вниз */
+.comm-media-input{align-items:center}
+.comm-media-input .emoji-btn{width:34px;height:34px;flex:0 0 34px;padding:0;border:none;background:transparent;border-radius:50%;display:grid;place-items:center;font-size:17px;align-self:center;margin-bottom:2px}
+.comm-media-input .emoji-btn:hover{background:rgba(139,92,246,.18)}
+.comm-media-input .emoji-pop{left:0;right:auto;width:100%;max-width:none;bottom:calc(100% + 10px);max-height:190px;overflow-y:auto;overflow-x:hidden;grid-template-columns:repeat(7,1fr);gap:2px;padding:8px;box-sizing:border-box}
+.comm-media-input .emoji-pop.open{display:grid}
+.comm-media-input .emoji-item{font-size:19px;aspect-ratio:1;min-width:0;border-radius:8px;display:grid;place-items:center}
+
+/* Просмотрщик больше, фото заполняет всю область */
+.comm-media-box{width:min(1280px,97vw);height:min(94vh,900px)}
+.comm-media-stage img{width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;border-radius:0}
+.comm-media-stage video{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
+@media(max-width:860px){
+  .comm-media-stage{min-height:50vh}
+}

@@ -975,7 +975,7 @@ function commRenderPhoto(box,cm){
 }
 
 /* ----- МУЗЫКА (плеер) ----- */
-let commAudio=null,commAudioMid=null;
+let commAudio=null,commAudioMid=null,commVolRemember=0.8;
 function commFmtTime(s){if(!isFinite(s))return '0:00';s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function commEnsureAudio(){
   if(commAudio)return;
@@ -993,18 +993,14 @@ function commMusicSync(){
     if(b)b.textContent=active&&!commAudio.paused?'⏸':'▶';
     const volRow=r.querySelector('.comm-music-vol');
     if(volRow)volRow.classList.toggle('open',active);
-    if(active&&commAudio&&isFinite(commAudio.volume)&&volRow){
-      const vb=volRow.querySelector('.comm-vol-bar'),vk=volRow.querySelector('.comm-vol-knob');
-      if(vb)vb.style.width=(commAudio.volume*100)+'%';
-      if(vk)vk.style.left='calc('+(commAudio.volume*100)+'% - 7px)';
-    }
     if(active&&isFinite(commAudio.duration)){
       const t=r.querySelector('.comm-music-time');
       if(t)t.textContent=commFmtTime(commAudio.currentTime)+' / '+commFmtTime(commAudio.duration);
+      const pct=100*commAudio.currentTime/commAudio.duration;
       const bar=r.querySelector('.comm-music-bar');
-      if(bar)bar.style.width=(100*commAudio.currentTime/commAudio.duration)+'%';
+      if(bar)bar.style.width=pct+'%';
       const kn=r.querySelector('.comm-music-knob');
-      if(kn)kn.style.left='calc('+(100*commAudio.currentTime/commAudio.duration)+'% - 6px)';
+      if(kn)kn.style.left='clamp(6px,'+pct+'%,calc(100% - 6px))';
     }
   });
 }
@@ -1013,7 +1009,7 @@ function commMusicToggle(m){
   if(commAudioMid===m.id){
     if(commAudio.paused)commAudio.play();else commAudio.pause();
   }else{
-    commAudio.src=m.url;commAudioMid=m.id;commAudio.volume=isFinite(commVolRemember)?commVolRemember:0.8;commAudio.play();
+    commAudio.src=m.url;commAudioMid=m.id;commAudio.volume=commVolRemember;commAudio.play();
   }
   setTimeout(commMusicSync,60);
 }
@@ -1023,7 +1019,7 @@ function commRenderMusic(box,cm){
     (tracks.length?'<div class="card comm-music-list">'+tracks.map(m=>
       '<div class="comm-music-row" data-mid="'+m.id+'">'+
         '<button class="comm-play" type="button">▶</button>'+
-        '<span class="comm-music-cov'+(m.cover?'':' comm-music-cov-ic')+'"'+(m.cover?' style="background-image:url('+m.cover+')"':'')+'>'+(m.cover?'':'🎵')+'</span>'+
+        (m.cover?'<div class="comm-music-cov" style="background-image:url('+m.cover+')"></div>':'<div class="comm-music-cov"><span class="comm-music-cov-ic">🎵</span></div>')+
         '<div class="comm-music-info"><div class="comm-music-name">'+escapeHTML(m.name)+'</div>'+
         (m.artist?'<div class="comm-music-artist">'+escapeHTML(m.artist)+'</div>':'')+
         '<div class="person-sub"><span class="comm-music-time">'+commFmtTime(m.dur||0)+'</span></div>'+
@@ -1044,19 +1040,17 @@ function commRenderMusic(box,cm){
     /* Перемотка: клик по полосе и перетаскивание */
     const track=r.querySelector('.comm-music-track');
     if(track){
+      track.style.touchAction='none';
       const seekTo=e=>{
         const m=(cm.music||[]).find(x=>String(x.id)===r.dataset.mid);
         if(!m)return;
         commEnsureAudio();
-        if(commAudioMid!==m.id){commAudio.src=m.url;commAudioMid=m.id;commAudio.volume=isFinite(commVolRemember)?commVolRemember:0.8;commAudio.play()}
+        if(commAudioMid!==m.id){commAudio.src=m.url;commAudioMid=m.id;commAudio.volume=commVolRemember;commAudio.play()}
         const rect=track.getBoundingClientRect();
-        if(!rect.width)return;
         const ratio=Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width));
         if(isFinite(commAudio.duration)&&commAudio.duration>0)commAudio.currentTime=ratio*commAudio.duration;
         const bar=track.querySelector('.comm-music-bar');
         if(bar)bar.style.width=(ratio*100)+'%';
-        const kn=track.querySelector('.comm-music-knob');
-        if(kn)kn.style.left='calc('+(ratio*100)+'% - 6px)';
       };
       let scrubbing=false;
       track.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;scrubbing=true;try{track.setPointerCapture(e.pointerId)}catch(err){}seekTo(e)});
@@ -1069,17 +1063,14 @@ function commRenderMusic(box,cm){
       const vol=document.createElement('div');
       vol.className='comm-music-vol';
       vol.innerHTML='<span class="comm-vol-ico">🔊</span><div class="comm-vol-track"><div class="comm-vol-bar"></div><div class="comm-vol-knob"></div></div>';
-      const infoEl=r.querySelector('.comm-music-info');
-      (infoEl||r).appendChild(vol);
+      const infoEl=r.querySelector('.comm-music-info');(infoEl||r).appendChild(vol);
       const vt=vol.querySelector('.comm-vol-track'),vb=vol.querySelector('.comm-vol-bar'),vk=vol.querySelector('.comm-vol-knob');
       const paint=v=>{vb.style.width=(v*100)+'%';vk.style.left='calc('+(v*100)+'% - 7px)'};
-      paint(commAudio&&isFinite(commAudio.volume)?commAudio.volume:commVolRemember);
+      paint(commAudio&&typeof commAudio.volume==='number'?commAudio.volume:commVolRemember);
       const setVol=e=>{
         commEnsureAudio();
         const rect=vt.getBoundingClientRect();
-        if(!rect.width)return;
         const v=Math.min(1,Math.max(0,(e.clientX-rect.left)/rect.width));
-        if(!isFinite(v))return;
         commAudio.volume=v;commVolRemember=v;paint(v);
       };
       let volDrag=false;
@@ -1092,15 +1083,14 @@ function commRenderMusic(box,cm){
 }
 
 /* ----- ОКНО ЗАГРУЗКИ ТРЕКА (как в профиле: название + исполнитель) ----- */
-function commMusicModal(cm,editTrack){
+function commMusicModal(cm){
   if(!session){openAuth();return}
-  let file=null,coverFile=null,coverPrev=null,busy=false;
-  let coverVal=(editTrack&&editTrack.cover)?editTrack.cover:null;
+  let file=null,busy=false;
   const ov=document.createElement('div');
   ov.className='modal-overlay open';
   ov.innerHTML='<div class="modal comm-music-modal">'+
     '<button class="modal-close" type="button">✕</button>'+
-    '<h3 class="modal-title">🎵 '+(editTrack?'Изменить трек':'Загрузить трек')+'</h3>'+
+    '<h3 class="modal-title">🎵 Загрузить трек</h3>'+
     '<div class="music-drop">'+
       '<input type="file" accept="audio/*" hidden>'+
       '<div class="music-drop-ico">🎵</div>'+
@@ -1109,12 +1099,11 @@ function commMusicModal(cm,editTrack){
     '</div>'+
     '<input type="text" class="music-name-input" maxlength="80" placeholder="Название трека" disabled>'+
     '<input type="text" class="music-name-input" maxlength="80" placeholder="Исполнитель" disabled>'+
-    '<div class="comm-track-cover-row">'+
-      '<button type="button" class="comm-track-cover" title="Выбрать обложку"><span class="comm-track-cover-ico">🖼️</span></button>'+
-      '<div class="comm-track-cover-hint"><b>Обложка трека</b><span>необязательно — квадратная картинка смотрится лучше всего</span></div>'+
-      '<button type="button" class="btn-ghost comm-track-cover-x" style="display:none">✕</button>'+
+    '<div class="comm-track-cover-row" style="display:none">'+
+      '<button type="button" class="comm-track-cover" title="Выбрать обложку"><span class="comm-track-cover-ico">🎵</span></button>'+
+      '<div class="comm-track-cover-hint"><b>Обложка трека</b><span>Нажмите на квадрат, чтобы выбрать изображение</span></div>'+
+      '<button type="button" class="comm-track-cover-x" title="Убрать обложку" style="display:none">✕</button>'+
     '</div>'+
-    '<input type="file" accept="image/*" class="comm-cover-input" hidden>'+
     '<div class="comm-upl" style="display:none"><div class="comm-upl-bar"></div><div class="comm-upl-text">Загружаю трек…</div></div>'+
     '<div class="modal-actions">'+
       '<button class="btn-ghost" type="button">Отмена</button>'+
@@ -1130,40 +1119,27 @@ function commMusicModal(cm,editTrack){
         upl=ov.querySelector('.comm-upl'),
         cancel=ov.querySelector('.btn-ghost'),
         done=ov.querySelector('.btn-primary'),
-        coverBtn=ov.querySelector('.comm-track-cover'),
-        cInput=ov.querySelector('.comm-cover-input'),
-        coverX=ov.querySelector('.comm-track-cover-x');
+        covRow=ov.querySelector('.comm-track-cover-row'),
+        covBtn=ov.querySelector('.comm-track-cover'),
+        covX=ov.querySelector('.comm-track-cover-x');
+  let covFile=null,covUrl=null;
+  covBtn.addEventListener('click',()=>{
+    const inp=document.createElement('input');
+    inp.type='file';inp.accept='image/*';
+    inp.addEventListener('change',()=>{
+      const f=inp.files[0];if(!f)return;
+      if(f.size>8*1024*1024){toast('Картинка больше 8 МБ — выберите поменьше');return}
+      covFile=f;
+      covBtn.innerHTML='<img src="'+URL.createObjectURL(f)+'" alt="">';
+      covX.style.display='';
+    });
+    inp.click();
+  });
+  covX.addEventListener('click',e=>{e.stopPropagation();covFile=null;covUrl=null;covBtn.innerHTML='<span class="comm-track-cover-ico">🎵</span>';covX.style.display='none'});
   const close=()=>{if(!busy)ov.remove()};
   ov.querySelector('.modal-close').addEventListener('click',close);
   cancel.addEventListener('click',close);
   ov.addEventListener('click',e=>{if(e.target===ov)close()});
-  const setCoverPreview=u=>{
-    coverBtn.innerHTML=u?'<img src="'+u+'" alt="">':'<span class="comm-track-cover-ico">🖼️</span>';
-    coverX.style.display=u?'':'none';
-  };
-  coverBtn.addEventListener('click',()=>cInput.click());
-  coverX.addEventListener('click',()=>{
-    coverFile=null;
-    if(coverPrev){try{URL.revokeObjectURL(coverPrev)}catch(e){}}
-    coverPrev=null;coverVal=null;
-    setCoverPreview(null);
-  });
-  cInput.addEventListener('change',()=>{
-    const f=cInput.files[0];cInput.value='';
-    if(!f)return;
-    if(!/^image\//.test(f.type||'')){toast('Выберите картинку');return}
-    if(f.size>48*1024*1024){toast('Файл больше 48 МБ — выберите поменьше');return}
-    if(coverPrev){try{URL.revokeObjectURL(coverPrev)}catch(e){}}
-    coverFile=f;coverPrev=URL.createObjectURL(f);
-    setCoverPreview(coverPrev);
-  });
-  if(editTrack){
-    nInp.disabled=false;aInp.disabled=false;done.disabled=false;
-    nInp.value=editTrack.name||'';aInp.value=editTrack.artist||'';
-    dtext.textContent='Трек выбран — файл можно не менять';
-    drop.classList.add('has-file');
-    setCoverPreview(coverVal);
-  }
   drop.addEventListener('click',()=>finp.click());
   finp.addEventListener('change',()=>{
     const f=finp.files[0];if(!f)return;
@@ -1171,49 +1147,38 @@ function commMusicModal(cm,editTrack){
     if(!/audio\//.test(f.type||'')&&!/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name)){toast('Выберите аудиофайл');finp.value='';return}
     file=f;
     dtext.textContent=f.name;drop.classList.add('has-file');
-    nInp.disabled=false;aInp.disabled=false;
+    nInp.disabled=false;aInp.disabled=false;covRow.style.display='flex';
     nInp.value=stripExt(f.name);aInp.value='';
     done.disabled=false;
     nInp.focus();nInp.select();
   });
   done.addEventListener('click',async()=>{
-    if(busy)return;
-    if(!file&&!editTrack)return;
-    const name=capFirst(nInp.value.trim())||(file?stripExt(file.name):'Трек');
+    if(!file||busy)return;
+    const name=capFirst(nInp.value.trim())||stripExt(file.name);
     const artist=aInp.value.trim();
     busy=true;done.disabled=true;done.textContent='Загружаю...';
     upl.style.display='block';
     toast('Загружаю трек…');
-    let durP=null;
-    if(file)durP=new Promise(res=>{
+    const durP=new Promise(res=>{
       const a=new Audio(URL.createObjectURL(file));
       a.addEventListener('loadedmetadata',()=>{res(Math.round(a.duration)||0);try{URL.revokeObjectURL(a.src)}catch(e){}},{once:true});
       setTimeout(()=>res(0),5000);
     });
-    const url=file?await uploadSafe(file,typeof extOf==='function'?extOf(file):'.mp3'):(editTrack&&editTrack.url);
-    const dur=file?await durP:((editTrack&&editTrack.dur)||0);
-    if(coverFile){
-      const cu=await uploadSafe(coverFile,'.jpg');
-      if(cu)coverVal=cu;
+    const url=await uploadSafe(file,typeof extOf==='function'?extOf(file):'.mp3');
+    const dur=await durP;
+    if(url&&covFile&&!covUrl){
+      upl.querySelector('.comm-upl-text').textContent='Загружаю обложку…';
+      covUrl=await uploadSafe(covFile,'.jpg');
     }
     upl.style.display='none';
     busy=false;done.textContent='Готово';
     if(!url){done.disabled=false;return}
-    if(editTrack){
-      await commPatch(cm.id,q=>{
-        const t=(q.music||[]).find(x=>String(x.id)===String(editTrack.id));
-        if(t){t.name=name;t.artist=artist;t.url=url;t.dur=dur;t.cover=coverVal||null}
-      });
-      ov.remove();
-      commRefresh();toast('Трек обновлён');
-    }else{
-      await commPatch(cm.id,q=>{
-        q.music=q.music||[];
-        q.music.push({id:uid(),name,artist,url,dur,cover:coverVal||null});
-      });
-      ov.remove();
-      commRefresh();toast('Трек добавлен');
-    }
+    await commPatch(cm.id,q=>{
+      q.music=q.music||[];
+      q.music.push({id:uid(),name,artist,url,dur,cover:covUrl||null});
+    });
+    ov.remove();
+    commRefresh();toast('Трек добавлен');
   });
 }
 
@@ -1544,23 +1509,25 @@ function commOpenMedia(cm,items,idx){
     const it=items[i];if(!it)return;
     const arr=((cm.mcomments||{})[it.src]||[]);
     list.innerHTML=arr.length?arr.map((c,ci)=>{const u=userById(c.authorId);
-      const canDel=commCanManage(cm)||c.authorId===session;
-      return '<div class="comm-cmt">'+avStr(u,'s')+'<div style="flex:1;min-width:0"><b>'+escapeHTML(u?u.name:'участник')+'</b> <span class="comm-cmt-time">'+commTimeStr(c.time)+'</span><div>'+linkify(c.text)+'</div></div>'+(canDel?'<button class="cm-cmt-del" data-i="'+ci+'" title="Удалить комментарий">✕</button>':'')+'</div>'}).join('')
+      const delBtn=(commCanManage(cm)||c.authorId===session)?'<button class="comm-mini-del cm-cmt-del" data-ci="'+ci+'" title="Удалить комментарий">✕</button>':'';
+      return '<div class="comm-cmt">'+avStr(u,'s')+'<div style="flex:1;min-width:0"><b>'+escapeHTML(u?u.name:'участник')+'</b> <span class="comm-cmt-time">'+commTimeStr(c.time)+'</span><div>'+linkify(c.text)+'</div></div>'+delBtn+'</div>'}).join('')
       :'<div class="comm-req-empty">Комментариев пока нет — напишите первый!</div>';
-    list.scrollTop=list.scrollHeight;
-    list.querySelectorAll('.cm-cmt-del').forEach(b=>b.addEventListener('click',async()=>{
-      const ci=+b.dataset.i;
-      await siteMutate(s=>{
-        const q=s.comms.find(x=>x.id===cm.id);if(!q)return s;
-        q.mcomments=q.mcomments||{};
-        const a=q.mcomments[it.src]||[];
-        a.splice(ci,1);
-        return s;
+    list.querySelectorAll('.cm-cmt-del').forEach(b=>b.addEventListener('click',()=>{
+      const ci=+b.dataset.ci,srcKey=it.src;
+      askConfirm('Удалить этот комментарий?','Удалить',async()=>{
+        await siteMutate(s=>{
+          const q=s.comms.find(x=>x.id===cm.id);if(!q)return s;
+          q.mcomments=q.mcomments||{};
+          const arr2=q.mcomments[srcKey]=q.mcomments[srcKey]||[];
+          if(arr2[ci])arr2.splice(ci,1);
+          return s;
+        });
+        const cm2=commById(cm.id);
+        if(cm2)cm.mcomments=cm2.mcomments;
+        drawCmts();
       });
-      const cm2=commById(cm.id);
-      if(cm2)cm.mcomments=cm2.mcomments;
-      drawCmts();
     }));
+    list.scrollTop=list.scrollHeight;
   }
   function draw(){
     const it=items[i];
