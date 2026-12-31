@@ -222,7 +222,6 @@
   .comm-media-side{flex:0 0 auto;max-height:40vh;border-left:none;border-top:1px solid var(--border)}
 }
 
-
 /* ============ СООБЩЕСТВА v8 — музыка: окно загрузки, исполнитель, полоса с градиентом ============ */
 .comm-music-modal{width:min(400px,92vw)}
 .comm-music-artist{font-size:12.5px;color:var(--muted);margin-top:1px}
@@ -232,3 +231,15 @@
   background:var(--grad,linear-gradient(90deg,var(--accent),var(--accent2),var(--accent3),var(--accent2),var(--accent)));
   background-size:300% 100%;animation:gradShift 8s linear infinite}
 .comm-upl-text{font-size:12.5px;color:var(--muted);margin-top:6px}
+/* ============ СООБЩЕСТВА v9 — перемотка, громкость, удаление комментариев ============ */
+.comm-music-track{position:relative;height:8px;border-radius:4px;cursor:pointer;touch-action:none;overflow:visible}
+.comm-music-track .comm-music-bar{transition:none}
+.comm-music-track::after{content:'';position:absolute;right:0;top:50%;transform:translate(50%,-50%);width:12px;height:12px;border-radius:50%;background:#fff;opacity:0;transition:opacity .15s;pointer-events:none;box-shadow:0 0 6px rgba(0,0,0,.45)}
+.comm-music-row:hover .comm-music-track::after,.comm-music-row.playing .comm-music-track::after{opacity:1}
+.comm-music-vol{display:none;gap:8px;align-items:center;margin-top:7px}
+.comm-music-row.playing .comm-music-vol{display:flex}
+.comm-vol-ico{font-size:13px;flex:0 0 auto}
+.comm-vol-track{flex:1;position:relative;height:8px;border-radius:4px;background:rgba(127,127,160,.25);touch-action:none;cursor:pointer}
+.comm-vol-bar{height:100%;border-radius:4px;background:linear-gradient(90deg,var(--accent),var(--accent2));pointer-events:none}
+.comm-vol-knob{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:#fff;transform:translateY(-50%);left:calc(80% - 7px);pointer-events:none;box-shadow:0 0 6px rgba(0,0,0,.4)}
+.cm-cmt-del{align-self:center}
