@@ -12,8 +12,9 @@ function commCanPost(cm){return !!session&&(commCanManage(cm)||(cm.members||[]).
 function commIsClosed(cm){return !!cm.closed}
 function commCanSee(cm){return !commIsClosed(cm)||commCanManage(cm)||(cm.members||[]).includes(session)}
 function commAvaHTML(cm,cls){
-  if(cm.ava)return '<span class="comm-ava '+cls+'"><img src="'+cm.ava+'" alt=""></span>';
-  return '<span class="comm-ava '+cls+'" style="background:'+commGrad(cm)+'">🏰</span>';
+  const glow=(cls==='m'||cls==='l')?' comm-ava-glow':'';
+  if(cm.ava)return '<span class="comm-ava-wrap'+glow+'"><span class="comm-ava '+cls+'"><img src="'+cm.ava+'" alt=""></span></span>';
+  return '<span class="comm-ava-wrap'+glow+'"><span class="comm-ava '+cls+'" style="background:'+commGrad(cm)+'">🏰</span></span>';
 }
 function commCoverStyle(cm){return cm.cover?('background-image:url('+cm.cover+')'):('background:'+commGrad(cm))}
 function commCoverPageStyle(cm){return cm.cover?('background:#0b0f0c;--cimg:url('+cm.cover+')'):('background:'+commGrad(cm))}
