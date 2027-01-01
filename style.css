@@ -1177,3 +1177,9 @@ body.light .uid-copy{color:var(--muted)}
 .uid-val{font-size:13px;font-weight:700;letter-spacing:.5px}
 .uid-copy{font-size:11px;padding:3px 8px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:transparent;color:var(--text,#e6e9f0);cursor:pointer}
 .uid-copy:hover{background:rgba(255,255,255,.06)}
+
+/* Регулятор громкости музыкального плеера */
+.t-vol{width:72px; max-width:90px; accent-color:var(--accent); cursor:pointer; padding:0; background:none; border:none; height:auto; flex-shrink:0}
+.post-audio-row .t-vol{width:64px}
+@media(max-width:760px){.t-vol{width:56px}}
+@media(max-width:560px){.t-vol{display:none}}

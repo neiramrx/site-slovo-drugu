@@ -556,7 +556,7 @@ function postCard(p){
   if(p.attach){
     if(p.attach.type==='photo'&&p.attach.src) attHtml='<img class="post-attach" src="'+p.attach.src+'" alt="" title="Нажмите, чтобы открыть">';
     else if(p.attach.type==='video'&&p.attach.src) attHtml='<div class="video-wrap"><video controls class="post-attach-file" src="'+p.attach.src+'"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div>';
-    else if(p.attach.type==='music'&&p.attach.src) attHtml='<div class="track post-audio-row" data-src="'+p.attach.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(p.attach.name||'Трек')+'</div><div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div></div>';
+    else if(p.attach.type==='music'&&p.attach.src) attHtml='<div class="track post-audio-row" data-src="'+p.attach.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(p.attach.name||'Трек')+'</div><div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+VOL_INPUT+'</div>';
   }
   const mine=session&&p.authorId===session;
   el.innerHTML=
@@ -1306,10 +1306,15 @@ function renderPhotos(){
 
 /* ---------- ЕДИНЫЙ ПЛЕЕР: полоса прогресса и время ---------- */
 let playAudio=null,playRow=null;
+/* ---------- ОБЩАЯ ГРОМКОСТЬ МУЗЫКИ (запоминается в браузере) ---------- */
+const VOL_INPUT='<input class="t-vol" type="range" min="0" max="1" step="0.05" title="Громкость">';
+let musicVol=1;
+try{const v=parseFloat(localStorage.getItem('sf_musicvol'));if(!isNaN(v))musicVol=Math.min(1,Math.max(0,v))}catch(e){}
 function fmtT(s){s=Math.floor(s||0);const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0')}
 function ensureAudio(){
   if(!playAudio){
     playAudio=new Audio();
+    playAudio.volume=musicVol;
     playAudio.addEventListener('timeupdate',()=>{
       if(!playRow||!isFinite(playAudio.duration))return;
       playRow.fill.style.width=Math.min(100,playAudio.currentTime/playAudio.duration*100)+'%';
@@ -1329,6 +1334,16 @@ function bindPlayer(row,src,title){
   const bar=row.querySelector('.t-bar');
   const cur=row.querySelector('.t-cur');
   const dur=row.querySelector('.t-dur');
+  const vol=row.querySelector('.t-vol');
+  if(vol){
+    vol.value=musicVol;
+    vol.addEventListener('input',()=>{
+      musicVol=Math.min(1,Math.max(0,+vol.value||0));
+      try{localStorage.setItem('sf_musicvol',String(musicVol))}catch(e){}
+      if(playAudio)playAudio.volume=musicVol;
+      $$('.t-vol').forEach(x=>{x.value=musicVol});
+    });
+  }
   const api={fill,cur,dur,
     reset(){btn.textContent='▶';row.classList.remove('playing');fill.style.width='0%';cur.textContent='0:00'},
     setPlaying(on){btn.textContent=on?'⏸':'▶';row.classList.toggle('playing',on)}
@@ -1394,7 +1409,7 @@ function renderMusic(){
     row.innerHTML='<button class="play-btn">▶</button>'+
       '<div class="track-mid"><div class="track-title">'+escapeHTML(tr.name||'Трек')+'</div><div class="track-artist">'+escapeHTML(tr.ownerName||'')+(tr.when?' · '+ago(tr.when):'')+'</div>'+
       '<div class="t-bar"><div class="t-fill"></div></div>'+
-      '<div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+addHtml+delHtml;
+      '<div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+VOL_INPUT+addHtml+delHtml;
     bindPlayer(row,tr.src,tr.name||'Трек');
     const addBtn=row.querySelector('.track-add');
     if(addBtn)addBtn.addEventListener('click',()=>{
@@ -1820,7 +1835,7 @@ function renderMedia(){
   } else if(mediaCat==='music'){
     body=(self?'<button class="btn-primary media-add" data-add="1">Добавить аудио</button>':'')+'<div class="list">'+
       (u.media.audio.length
-        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(f.name)+'</div>'+(f.when?'<div class="media-when">'+ago(f.when)+'</div>':'')+'<div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+(self?'<button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button>':'')+'</div>').join('')
+        ? u.media.audio.map(f=>'<div class="track mini-track" data-src="'+f.src+'"><button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(f.name)+'</div>'+(f.when?'<div class="media-when">'+ago(f.when)+'</div>':'')+'<div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+VOL_INPUT+(self?'<button class="btn-ghost media-del" data-del="'+f.id+'" data-cat="audio">✕</button>':'')+'</div>').join('')
         : '<div class="empty">'+(self?'Пока нет аудиозаписей — добавьте первую кнопкой выше':'У пользователя пока нет аудиозаписей')+'</div>')+
       '</div>';
   } else if(mediaCat==='videos'){
