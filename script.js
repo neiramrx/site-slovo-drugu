@@ -1582,15 +1582,7 @@ function cleanAudioNames(){let ch=false;users.forEach(u=>{if(u.media&&u.media.au
       '<div class="music-drop-hint">mp3, wav, ogg и другие аудиоформаты — до 48 МБ, до 10 треков за раз</div>'+
     '</div>'+
     '<div class="music-files-list" id="musicFilesList" hidden></div>'+
-    '<div class="music-meta-row">'+
-      '<button type="button" class="music-cover-btn" id="musicCoverBtn" title="Загрузить обложку">'+
-        '<img id="musicCoverPrev" hidden alt=""><span id="musicCoverPh">🖼</span>'+
-      '</button>'+
-      '<div class="music-meta-fields">'+
-        '<input type="text" id="musicArtistInput" class="music-name-input" maxlength="80" placeholder="Исполнитель (для всех треков)" disabled>'+
-        '<div class="music-meta-hint">Обложка слева — для всех треков; своя — по кнопке 🖼 у каждого трека</div>'+
-      '</div>'+
-    '</div>'+
+    '<button type="button" class="music-add-btn" id="musicAddBtn">+ Добавить трек</button>'+
     '<input type="file" id="musicCoverFile" accept="image/*" hidden>'+
     '<div class="modal-actions">'+
       '<button class="btn-ghost" id="musicCancelBtn">Отмена</button>'+
@@ -1614,6 +1606,7 @@ function renderMusicFiles(){
       '</button>'+
       '<div class="music-file-fields">'+
         '<input type="text" class="music-file-name music-name-input" maxlength="80" placeholder="Название трека" value="'+escAttr(f._name||stripExt(f.name))+'">'+
+        '<input type="text" class="music-file-artist music-name-input" maxlength="80" placeholder="Исполнитель" value="'+escAttr(f._artist||'')+'">'+
       '</div>'+
       '<button type="button" class="music-file-x" title="Убрать трек">✕</button>'+
     '</div>').join('');
@@ -1627,37 +1620,31 @@ function renderMusicFiles(){
     musicUpload.files.splice(i,1);
     if(musicUpload._coverTarget===i)musicUpload._coverTarget=null;
     renderMusicFiles();
+    musicUpload._coverTarget=null;
     $('#musicDoneBtn').disabled=!musicUpload.files.length;
-    $('#musicArtistInput').disabled=!musicUpload.files.length;
-    if(!musicUpload.files.length){
-      musicUpload.cover=null;musicUpload._coverTarget=null;
-      const prev=$('#musicCoverPrev');
-      if(prev){prev.hidden=true;prev.removeAttribute('src');$('#musicCoverPh').hidden=false;$('#musicCoverBtn').classList.remove('has-img')}
-    }
   }));
   box.querySelectorAll('.music-file-name').forEach(inp=>inp.addEventListener('input',()=>{
     const row=inp.closest('.music-file-row');
     const f=musicUpload.files[+row.dataset.i];
     if(f)f._name=inp.value;
   }));
+  box.querySelectorAll('.music-file-artist').forEach(inp=>inp.addEventListener('input',()=>{
+    const row=inp.closest('.music-file-row');
+    const f=musicUpload.files[+row.dataset.i];
+    if(f)f._artist=inp.value;
+  }));
+  const addBtn=$('#musicAddBtn');
+  if(addBtn)addBtn.hidden=list.length>=MUSIC_MAX_FILES;
   box.querySelectorAll('.music-file-cover').forEach(btn=>btn.addEventListener('click',()=>{
     if(musicUpload.busy)return;
     musicUpload._coverTarget=+(btn.closest('.music-file-row').dataset.i);
     $('#musicCoverFile').click();
   }));
 }
-function resetMusicCover(){
-  musicUpload.cover=null;
-  const prev=$('#musicCoverPrev');
-  if(prev){prev.hidden=true;prev.removeAttribute('src');$('#musicCoverPh').hidden=false;$('#musicCoverBtn').classList.remove('has-img')}
-}
 function openMusicUpload(kind){
   if(!session){openAuth();toast('Войдите, чтобы загрузить трек');return}
   musicUpload={kind,files:[],cover:null,busy:false};
   $('#musicModalFile').value='';
-  const artInp=$('#musicArtistInput');
-  if(artInp){artInp.value='';artInp.disabled=true}
-  resetMusicCover();
   $('#musicFilesList').innerHTML='';$('#musicFilesList').hidden=true;
   $('#musicDoneBtn').disabled=true;$('#musicDoneBtn').textContent='Готово';
   $('#musicUploadModal').classList.add('open');
@@ -1665,7 +1652,6 @@ function openMusicUpload(kind){
 function stageMusicFile(kind,f){
   f._name=stripExt(f.name);
   musicUpload.kind=kind;musicUpload.files=[f];
-  const artInp=$('#musicArtistInput');if(artInp)artInp.disabled=false;
   $('#musicDoneBtn').disabled=false;
   renderMusicFiles();
   $('#musicUploadModal').classList.add('open');
@@ -1677,7 +1663,7 @@ $('#musicDrop').addEventListener('click',()=>$('#musicModalFile').click());
 $('#musicUploadClose').addEventListener('click',closeMusicUpload);
 $('#musicCancelBtn').addEventListener('click',closeMusicUpload);
 $('#musicUploadModal').addEventListener('click',e=>{if(e.target===$('#musicUploadModal'))closeMusicUpload()});
-$('#musicCoverBtn').addEventListener('click',()=>{musicUpload._coverTarget=null;$('#musicCoverFile').click()});
+$('#musicAddBtn').addEventListener('click',()=>$('#musicModalFile').click());
 $('#musicCoverFile').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;e.target.value='';
   if(!/image\//.test(f.type||'')){toast('Выберите изображение для обложки');return}
@@ -1686,18 +1672,12 @@ $('#musicCoverFile').addEventListener('change',async e=>{
   const blob=await shrinkToBlob(raw,400);
   if(!blob){toast('Не удалось сжать обложку');return}
   const tgt=(musicUpload._coverTarget!=null)?musicUpload.files[musicUpload._coverTarget]:null;
-  if(tgt){
-    if(tgt._coverURL){try{URL.revokeObjectURL(tgt._coverURL)}catch(err){}}
-    tgt._cover=blob;
-    try{tgt._coverURL=URL.createObjectURL(blob)}catch(err){tgt._coverURL=''}
-    renderMusicFiles();
-    toast('Обложка для трека выбрана');
-  }else{
-    musicUpload.cover=blob;
-    const prev=$('#musicCoverPrev');try{prev.src=URL.createObjectURL(blob)}catch(err){}
-    prev.hidden=false;$('#musicCoverPh').hidden=true;$('#musicCoverBtn').classList.add('has-img');
-    toast('Обложка выбрана');
-  }
+  if(!tgt){toast('Сначала добавьте трек — обложка ставится отдельно у каждого');return}
+  if(tgt._coverURL){try{URL.revokeObjectURL(tgt._coverURL)}catch(err){}}
+  tgt._cover=blob;
+  try{tgt._coverURL=URL.createObjectURL(blob)}catch(err){tgt._coverURL=''}
+  renderMusicFiles();
+  toast('Обложка для трека выбрана');
 });
 $('#musicModalFile').addEventListener('change',e=>{
   const picked=[...e.target.files];e.target.value='';
@@ -1716,20 +1696,16 @@ $('#musicModalFile').addEventListener('change',e=>{
   add.forEach(f=>{f._name=stripExt(f.name)});
   musicUpload.files=(musicUpload.files||[]).concat(add);
   if(ok.length>room)toast('Максимум '+MUSIC_MAX_FILES+' треков за раз — лишние не добавились');
-  $('#musicArtistInput').disabled=false;
   $('#musicDoneBtn').disabled=false;
   renderMusicFiles();
 });
 $('#musicDoneBtn').addEventListener('click',async()=>{
   if(!musicUpload.files||!musicUpload.files.length||musicUpload.busy)return;
   const kind=musicUpload.kind,files=musicUpload.files.slice();
-  const artist=capFirst($('#musicArtistInput')?$('#musicArtistInput').value.trim():'');
   musicUpload.busy=true;$('#musicDoneBtn').disabled=true;$('#musicDoneBtn').textContent='Загружаю...';
   toast('Загружаю треки...');
   const u=me();
   if(!u){musicUpload.busy=false;closeMusicUpload();return}
-  let coverUrl=null;
-  if(musicUpload.cover){coverUrl=await uploadSafe(musicUpload.cover,'.jpg')}
   const total=files.length;let doneCount=0;
   const wallItems=[];
   for(const f of files){
@@ -1737,7 +1713,8 @@ $('#musicDoneBtn').addEventListener('click',async()=>{
     const url=await uploadSafe(f,extOf(f));
     if(!url)continue;
     const name=capFirst((f._name||stripExt(f.name)).trim())||stripExt(f.name);
-    const cov=f._cover?await uploadSafe(f._cover,'.jpg'):coverUrl;
+    const artist=capFirst((f._artist||'').trim());
+    const cov=f._cover?await uploadSafe(f._cover,'.jpg'):null;
     if(kind==='wall-music'){
       wallItems.push({type:'music',src:url,name:name,artist:artist,cover:cov});
     }else if(kind==='music-global'){
@@ -1749,7 +1726,7 @@ $('#musicDoneBtn').addEventListener('click',async()=>{
   }
   $('#musicDoneBtn').textContent='Готово';musicUpload.busy=false;
   musicUpload.files.forEach(x=>{if(x._coverURL){try{URL.revokeObjectURL(x._coverURL)}catch(e){}}});
-  musicUpload.files=[];musicUpload.cover=null;musicUpload._coverTarget=null;
+  musicUpload.files=[];musicUpload._coverTarget=null;
   if(kind==='wall-music'){
     if(wallItems.length===1)wallAttach=wallItems[0];
     else if(wallItems.length)wallAttach={type:'music-list',items:wallItems};
