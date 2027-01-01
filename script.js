@@ -561,7 +561,7 @@ function postCard(p){
   const mine=session&&p.authorId===session;
   el.innerHTML=
     '<div class="post-head">'+avStr(author,'post')+
-      '<div><div class="post-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div<div class="post-time">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+      '<div><div class="post-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div><div class="post-time">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="post-text">'+linkify(p.text)+'</div>':'')+
     (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
@@ -577,7 +577,7 @@ function postCard(p){
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+(c.edited?' · изменено':'')+'</div></div>'+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+(c.edited?' · изменено':'')+'</div></div>'+
           (own?'<span class="comment-tools"><button class="c-edit" title="Редактировать комментарий">✏️</button></span>':(own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
@@ -2257,7 +2257,7 @@ function renderLbSide(){
   const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
   side.innerHTML=
     '<div class="lb-side-top">'+avStr(author,'post')+
-      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div<div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
     (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
@@ -2273,7 +2273,7 @@ function renderLbSide(){
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
           ((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
@@ -2570,7 +2570,7 @@ function renderLbSide(){
       +mcs.map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid)||{name:'Гость',color:'#666'},'cmt')
-          +'<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'
+          +'<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'
           +((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')
           +'</div>';
       }).join('')
@@ -2589,7 +2589,7 @@ function renderLbSide(){
   const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
   side.innerHTML=
     '<div class="lb-side-top">'+avStr(author,'post')+
-      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div<div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
+      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
     '</div>'+
     (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
     (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
@@ -2605,7 +2605,7 @@ function renderLbSide(){
       (p.comments||[]).map(c=>{
         const own=session&&c.uid===session;
         return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div<div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
+          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
           ((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
         '</div>';
       }).join('')+
