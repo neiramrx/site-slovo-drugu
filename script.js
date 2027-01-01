@@ -290,7 +290,10 @@ function purgeMedia(cat,id){
     }
     if(u.photo===f.src){u.photo=null;updateHeader()}
     posts.forEach(p=>{
-      if(p.attach&&p.attach.src===f.src){
+      if(p.attach&&p.attach.items){
+        p.attach.items=p.attach.items.filter(it=>!sameUrl(it.src,f.src));
+        if(!p.attach.items.length){if(p.text&&p.text.trim())delete p.attach;else p._dead=1}
+      }else if(p.attach&&p.attach.src===f.src){
         if(p.text&&p.text.trim())delete p.attach;else p._dead=1;
       }
     });
@@ -356,7 +359,10 @@ function purgeGTrack(tr){
     u.media.audio=u.media.audio.filter(a=>!sameUrl(a.src,tr.src));
   });
   posts.forEach(p=>{
-    if(p.attach&&sameUrl(p.attach.src,tr.src)){
+    if(p.attach&&p.attach.items){
+      p.attach.items=p.attach.items.filter(it=>!sameUrl(it.src,tr.src));
+      if(!p.attach.items.length){if(p.text&&p.text.trim())delete p.attach;else p._dead=1}
+    }else if(p.attach&&sameUrl(p.attach.src,tr.src)){
       if(p.text&&p.text.trim())delete p.attach;else p._dead=1;
     }
   });
@@ -580,6 +586,13 @@ function postCard(p){
     if(p.attach.type==='photo'&&p.attach.src) attHtml='<img class="post-attach" src="'+p.attach.src+'" alt="" title="Нажмите, чтобы открыть">';
     else if(p.attach.type==='video'&&p.attach.src) attHtml='<div class="video-wrap"><video controls class="post-attach-file" src="'+p.attach.src+'"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div>';
     else if(p.attach.type==='music'&&p.attach.src){const mt=trackInfoOf(p.attach.src,p.attach.name);if(p.attach.artist)mt.artist=p.attach.artist;if(p.attach.cover)mt.cover=p.attach.cover;attHtml='<div class="track post-audio-row" data-src="'+p.attach.src+'">'+coverHTML(mt.cover)+'<button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(mt.name||'Трек')+'</div>'+(mt.artist?'<div class="track-artist">'+escapeHTML(mt.artist)+'</div>':'')+'<div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+VOL_INPUT+(session?'<button class="track-add" title="Добавить в свой плейлист">+ Добавить</button>':'')+'</div>';}
+    else if(p.attach.type==='music-list'&&p.attach.items){
+      attHtml=p.attach.items.map(it=>{
+        if(!it||!it.src)return '';
+        const mt=trackInfoOf(it.src,it.name);if(it.artist)mt.artist=it.artist;if(it.cover)mt.cover=it.cover;
+        return '<div class="track post-audio-row" data-src="'+it.src+'">'+coverHTML(mt.cover)+'<button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(mt.name||'Трек')+'</div>'+(mt.artist?'<div class="track-artist">'+escapeHTML(mt.artist)+'</div>':'')+'<div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+VOL_INPUT+(session?'<button class="track-add" title="Добавить в свой плейлист">+ Добавить</button>':'')+'</div>';
+      }).join('');
+    }
   }
   const mine=session&&p.authorId===session;
   el.innerHTML=
@@ -610,13 +623,24 @@ function postCard(p){
   if(pa)pa.addEventListener('click',()=>openGallery([pa.src],0,{post:p}));
   const pv=el.querySelector('.video-expand');
   if(pv)pv.addEventListener('click',()=>openVideo(p.attach.src,{post:p}));
-  const par=el.querySelector('.post-audio-row');
-  if(par&&p.attach.src){
-    bindPlayer(par,p.attach.src,p.attach.name||'Трек');
-    const mt2=trackInfoOf(p.attach.src,p.attach.name);
-    if(p.attach.artist)mt2.artist=p.attach.artist;
-    if(p.attach.cover)mt2.cover=p.attach.cover;
-    bindAddToPlaylist(par,mt2);
+  if(p.attach.type==='music-list'&&p.attach.items){
+    el.querySelectorAll('.post-audio-row').forEach((par,i)=>{
+      const it=p.attach.items[i];if(!par||!it)return;
+      bindPlayer(par,it.src,it.name||'Трек');
+      const mt2=trackInfoOf(it.src,it.name);
+      if(it.artist)mt2.artist=it.artist;
+      if(it.cover)mt2.cover=it.cover;
+      bindAddToPlaylist(par,mt2);
+    });
+  }else{
+    const par=el.querySelector('.post-audio-row');
+    if(par&&p.attach.src){
+      bindPlayer(par,p.attach.src,p.attach.name||'Трек');
+      const mt2=trackInfoOf(p.attach.src,p.attach.name);
+      if(p.attach.artist)mt2.artist=p.attach.artist;
+      if(p.attach.cover)mt2.cover=p.attach.cover;
+      bindAddToPlaylist(par,mt2);
+    }
   }
   el.querySelector('[data-a=like]').addEventListener('click',()=>{
     if(!session){openAuth();return}
@@ -1414,7 +1438,7 @@ function bindPlayer(row,src,title){
 function renderMusic(){
   const c=$('#trackList');c.innerHTML='';
   const head=document.createElement('div');head.className='music-head';
-  head.innerHTML='<h3 class="sub-title" style="margin:0">Общая музыка</h3><span class="spacer"></span><button class="btn-primary" id="musicUploadBtn" style="padding:8px 14px">⬆ Загрузить трек</button>';
+  head.innerHTML='<h3 class="sub-title" style="margin:0">Общая музыка</h3><span class="spacer"></span><button class="btn-primary" id="musicUploadBtn" style="padding:8px 14px">⬆ Загрузить треки</button>';
   c.appendChild(head);
   head.querySelector('#musicUploadBtn').addEventListener('click',()=>{
     if(!session){openAuth();toast('Войдите, чтобы загрузить трек');return}
@@ -1552,18 +1576,19 @@ function cleanAudioNames(){let ch=false;users.forEach(u=>{if(u.media&&u.media.au
     '<button class="modal-close" id="musicUploadClose">✕</button>'+
     '<h3 class="modal-title">🎵 Загрузить музыку</h3>'+
     '<div class="music-drop" id="musicDrop">'+
-      '<input type="file" id="musicModalFile" accept="audio/*" hidden>'+
+      '<input type="file" id="musicModalFile" accept="audio/*" multiple hidden>'+
       '<div class="music-drop-ico">🎵</div>'+
-      '<div class="music-drop-text" id="musicDropText">Нажмите, чтобы выбрать трек</div>'+
-      '<div class="music-drop-hint">mp3, wav, ogg и другие аудиоформаты — до 48 МБ</div>'+
+      '<div class="music-drop-text" id="musicDropText">Нажмите, чтобы выбрать треки</div>'+
+      '<div class="music-drop-hint">mp3, wav, ogg и другие аудиоформаты — до 48 МБ, до 10 треков за раз</div>'+
     '</div>'+
+    '<div class="music-files-list" id="musicFilesList" hidden></div>'+
     '<div class="music-meta-row">'+
       '<button type="button" class="music-cover-btn" id="musicCoverBtn" title="Загрузить обложку">'+
         '<img id="musicCoverPrev" hidden alt=""><span id="musicCoverPh">🖼</span>'+
       '</button>'+
       '<div class="music-meta-fields">'+
-        '<input type="text" id="musicNameInput" class="music-name-input" maxlength="80" placeholder="Название трека" disabled>'+
-        '<input type="text" id="musicArtistInput" class="music-name-input" maxlength="80" placeholder="Исполнитель" disabled>'+
+        '<input type="text" id="musicArtistInput" class="music-name-input" maxlength="80" placeholder="Исполнитель (для всех треков)" disabled>'+
+        '<div class="music-meta-hint">Обложка и исполнитель применяются ко всем выбранным трекам</div>'+
       '</div>'+
     '</div>'+
     '<input type="file" id="musicCoverFile" accept="image/*" hidden>'+
@@ -1574,19 +1599,66 @@ function cleanAudioNames(){let ch=false;users.forEach(u=>{if(u.media&&u.media.au
   '</div>';
   document.body.appendChild(m);
 })();
-let musicUpload={kind:null,file:null,cover:null,busy:false};
+let musicUpload={kind:null,files:[],cover:null,busy:false};
+const MUSIC_MAX_FILES=10;
+const MUSIC_MAX_SIZE=48*1024*1024;
+function escAttr(s){return escapeHTML(s).replace(/"/g,'&quot;')}
+function renderMusicFiles(){
+  const box=$('#musicFilesList');if(!box)return;
+  const list=musicUpload.files||[];
+  box.hidden=!list.length;
+  box.innerHTML=list.map((f,i)=>
+    '<div class="music-file-row" data-i="'+i+'">'+
+      '<span class="music-file-ico">🎵</span>'+
+      '<input type="text" class="music-file-name music-name-input" maxlength="80" placeholder="Название трека" value="'+escAttr(f._name||stripExt(f.name))+'">'+
+      '<button type="button" class="music-file-x" title="Убрать трек">✕</button>'+
+    '</div>').join('');
+  $('#musicDropText').textContent=list.length?('Выбрано треков: '+list.length+(list.length>=MUSIC_MAX_FILES?' (максимум)':'')):'Нажмите, чтобы выбрать треки';
+  $('#musicDrop').classList.toggle('has-file',!!list.length);
+  box.querySelectorAll('.music-file-x').forEach(btn=>btn.addEventListener('click',()=>{
+    if(musicUpload.busy)return;
+    const i=+(btn.closest('.music-file-row').dataset.i);
+    musicUpload.files.splice(i,1);
+    renderMusicFiles();
+    $('#musicDoneBtn').disabled=!musicUpload.files.length;
+    $('#musicArtistInput').disabled=!musicUpload.files.length;
+    if(!musicUpload.files.length){
+      musicUpload.cover=null;
+      const prev=$('#musicCoverPrev');
+      if(prev){prev.hidden=true;prev.removeAttribute('src');$('#musicCoverPh').hidden=false;$('#musicCoverBtn').classList.remove('has-img')}
+    }
+  }));
+  box.querySelectorAll('.music-file-name').forEach(inp=>inp.addEventListener('input',()=>{
+    const row=inp.closest('.music-file-row');
+    const f=musicUpload.files[+row.dataset.i];
+    if(f)f._name=inp.value;
+  }));
+}
+function resetMusicCover(){
+  musicUpload.cover=null;
+  const prev=$('#musicCoverPrev');
+  if(prev){prev.hidden=true;prev.removeAttribute('src');$('#musicCoverPh').hidden=false;$('#musicCoverBtn').classList.remove('has-img')}
+}
 function openMusicUpload(kind){
   if(!session){openAuth();toast('Войдите, чтобы загрузить трек');return}
-  musicUpload={kind,file:null,cover:null,busy:false};
+  musicUpload={kind,files:[],cover:null,busy:false};
   $('#musicModalFile').value='';
-  $('#musicNameInput').value='';$('#musicNameInput').disabled=true;
-  const artInp=$('#musicArtistInput');if(artInp){artInp.value='';artInp.disabled=true}
-  const cPrev=$('#musicCoverPrev');
-  if(cPrev){cPrev.hidden=true;cPrev.removeAttribute('src');$('#musicCoverPh').hidden=false;$('#musicCoverBtn').classList.remove('has-img')}
-  $('#musicDropText').textContent='Нажмите, чтобы выбрать трек';
-  $('#musicDrop').classList.remove('has-file');
+  const artInp=$('#musicArtistInput');
+  if(artInp){artInp.value='';artInp.disabled=true}
+  resetMusicCover();
+  $('#musicFilesList').innerHTML='';$('#musicFilesList').hidden=true;
   $('#musicDoneBtn').disabled=true;$('#musicDoneBtn').textContent='Готово';
   $('#musicUploadModal').classList.add('open');
+}
+function stageMusicFile(kind,f){
+  f._name=stripExt(f.name);
+  musicUpload.kind=kind;musicUpload.files=[f];
+  const artInp=$('#musicArtistInput');if(artInp)artInp.disabled=false;
+  $('#musicDoneBtn').disabled=false;
+  renderMusicFiles();
+  $('#musicUploadModal').classList.add('open');
+  const first=$('#musicFilesList .music-file-name');
+  if(first){first.focus();first.select()}
 }
 function closeMusicUpload(){$('#musicUploadModal').classList.remove('open')}
 $('#musicDrop').addEventListener('click',()=>$('#musicModalFile').click());
@@ -1607,48 +1679,67 @@ $('#musicCoverFile').addEventListener('change',async e=>{
   toast('Обложка выбрана');
 });
 $('#musicModalFile').addEventListener('change',e=>{
-  const f=e.target.files[0];if(!f)return;
-  if(f.size>48*1024*1024){toast('Файл больше 48 МБ — выберите поменьше');e.target.value='';return}
-  if(!/audio\//.test(f.type||'')&&!/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name)){toast('Выберите аудиофайл');e.target.value='';return}
-  musicUpload.file=f;
-  $('#musicDropText').textContent=f.name;
-  $('#musicDrop').classList.add('has-file');
-  const inp=$('#musicNameInput');
-  inp.disabled=false;inp.value=stripExt(f.name);
-  const aInp=$('#musicArtistInput');if(aInp)aInp.disabled=false;
+  const picked=[...e.target.files];e.target.value='';
+  if(!picked.length)return;
+  const ok=[];
+  for(const f of picked){
+    if(!/audio\//.test(f.type||'')&&!/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name)){toast('«'+f.name+'» — это не аудиофайл, пропустила');continue}
+    if(f.size>MUSIC_MAX_SIZE){toast('«'+f.name+'» больше 48 МБ — пропустила');continue}
+    ok.push(f);
+  }
+  if(!ok.length)return;
+  if(musicUpload.busy)return;
+  const room=MUSIC_MAX_FILES-(musicUpload.files||[]).length;
+  if(room<=0){toast('Максимум '+MUSIC_MAX_FILES+' треков за раз');return}
+  const add=ok.slice(0,room);
+  add.forEach(f=>{f._name=stripExt(f.name)});
+  musicUpload.files=(musicUpload.files||[]).concat(add);
+  if(ok.length>room)toast('Максимум '+MUSIC_MAX_FILES+' треков за раз — лишние не добавились');
+  $('#musicArtistInput').disabled=false;
   $('#musicDoneBtn').disabled=false;
-  inp.focus();inp.select();
+  renderMusicFiles();
 });
 $('#musicDoneBtn').addEventListener('click',async()=>{
-  if(!musicUpload.file||musicUpload.busy)return;
-  const kind=musicUpload.kind,file=musicUpload.file;
-  const name=capFirst($('#musicNameInput').value.trim())||stripExt(file.name);
+  if(!musicUpload.files||!musicUpload.files.length||musicUpload.busy)return;
+  const kind=musicUpload.kind,files=musicUpload.files.slice();
   const artist=capFirst($('#musicArtistInput')?$('#musicArtistInput').value.trim():'');
   musicUpload.busy=true;$('#musicDoneBtn').disabled=true;$('#musicDoneBtn').textContent='Загружаю...';
-  toast('Загружаю трек...');
-  const url=await uploadSafe(file,extOf(file));
-  $('#musicDoneBtn').textContent='Готово';musicUpload.busy=false;
-  if(!url){$('#musicDoneBtn').disabled=false;return}
-  const u=me();if(!u){closeMusicUpload();return}
+  toast('Загружаю треки...');
+  const u=me();
+  if(!u){musicUpload.busy=false;closeMusicUpload();return}
   let coverUrl=null;
   if(musicUpload.cover){coverUrl=await uploadSafe(musicUpload.cover,'.jpg')}
-  if(kind==='wall-music'){
-    wallAttach={type:'music',src:url,name:name,artist:artist,cover:coverUrl};showWallAttach();
-    closeMusicUpload();
-  }else{
-    if(kind==='music-global'){
+  const total=files.length;let doneCount=0;
+  const wallItems=[];
+  for(const f of files){
+    $('#musicDoneBtn').textContent=total>1?('Загружаю '+(doneCount+1)+' из '+total+'...'):'Загружаю...';
+    const url=await uploadSafe(f,extOf(f));
+    if(!url)continue;
+    const name=capFirst((f._name||stripExt(f.name)).trim())||stripExt(f.name);
+    if(kind==='wall-music'){
+      wallItems.push({type:'music',src:url,name:name,artist:artist,cover:coverUrl});
+    }else if(kind==='music-global'){
       gMusic.push({id:'g'+uid(),name:name,artist:artist,cover:coverUrl,src:url,owner:session,ownerName:u.name,when:Date.now()});
-      saveAll();renderMusic();
-      toast('Трек добавлен в общий список — его увидят все');
-      closeMusicUpload();
-      return;
+    }else{
+      u.media.audio.push({id:'a'+uid(),name:name,artist:artist,cover:coverUrl,src:url,when:Date.now()});
     }
-    u.media.audio.push({id:'a'+uid(),name:name,artist:artist,cover:coverUrl,src:url,when:Date.now()});
+    doneCount++;
+  }
+  $('#musicDoneBtn').textContent='Готово';musicUpload.busy=false;
+  musicUpload.files=[];musicUpload.cover=null;
+  if(kind==='wall-music'){
+    if(wallItems.length===1)wallAttach=wallItems[0];
+    else if(wallItems.length)wallAttach={type:'music-list',items:wallItems};
+    showWallAttach();
+    closeMusicUpload();
+    if(doneCount)toast('Треки прикреплены к записи');
+  }else{
     saveAll();renderMusic();
     if(mediaCat==='music')renderMedia();
     if($('#view-profile').classList.contains('active'))renderProfile();
-    toast('Трек добавлен в ваш плейлист');
     closeMusicUpload();
+    if(doneCount)toast(doneCount>1?('Загружено треков: '+doneCount):'Трек загружен');
+    else toast('Не удалось загрузить треки — попробуйте ещё раз',6000);
   }
 });
 
@@ -1694,13 +1785,7 @@ $('#mediaFileInput').addEventListener('change',async e=>{
     }
   } else if(kind==='wall-video'||kind==='wall-music'){
     if(kind==='wall-music'){
-      musicUpload.kind=kind;musicUpload.file=f;
-      $('#musicDropText').textContent=f.name;
-      $('#musicDrop').classList.add('has-file');
-      const n=$('#musicNameInput');n.disabled=false;n.value=stripExt(f.name);const a2=$('#musicArtistInput');if(a2)a2.disabled=false;
-      $('#musicDoneBtn').disabled=false;
-      $('#musicUploadModal').classList.add('open');
-      n.focus();n.select();
+      stageMusicFile(kind,f);
       return;
     }
     toast('Загружаю файл...');
@@ -1709,13 +1794,7 @@ $('#mediaFileInput').addEventListener('change',async e=>{
   } else if(kind==='music'||kind==='music-global'||kind==='videos'){
     if(kind!=='videos'&&kind!=='music-global'&&!mediaCat)return;
     if(kind!=='videos'){
-      musicUpload.kind=kind;musicUpload.file=f;
-      $('#musicDropText').textContent=f.name;
-      $('#musicDrop').classList.add('has-file');
-      const n=$('#musicNameInput');n.disabled=false;n.value=stripExt(f.name);const a2=$('#musicArtistInput');if(a2)a2.disabled=false;
-      $('#musicDoneBtn').disabled=false;
-      $('#musicUploadModal').classList.add('open');
-      n.focus();n.select();
+      stageMusicFile(kind,f);
       return;
     }
     toast('Загружаю файл...');
@@ -1955,6 +2034,12 @@ function showWallAttach(){
   const box=$('#wallAttachInfo');
   if(!wallAttach){box.hidden=true;box.innerHTML='';return}
   const names={photo:'📷 Фото',video:'🎬 Видео',music:'🎵 Музыка'};
+  if(wallAttach.type==='music-list'&&wallAttach.items){
+    box.hidden=false;
+    box.innerHTML='<span class="attach-chip">🎵 Музыка: '+wallAttach.items.length+' трек(ов)<button type="button" class="attach-x" id="wallAttachX" title="Убрать файлы">✕</button></span>';
+    box.querySelector('#wallAttachX').addEventListener('click',()=>{wallAttach=null;showWallAttach()});
+    return;
+  }
   box.hidden=false;
   box.innerHTML='<span class="attach-chip">'+names[wallAttach.type]+' '+escapeHTML(wallAttach.name||'файл')+'<button type="button" class="attach-x" id="wallAttachX" title="Убрать файл">✕</button></span>';
   box.querySelector('#wallAttachX').addEventListener('click',()=>{wallAttach=null;showWallAttach()});
@@ -1980,7 +2065,7 @@ $('#wallPublish').addEventListener('click',()=>{
   if(!u){openAuth();toast('Войдите, чтобы публиковать');return}
   const text=$('#wallText').value.trim();
   if(!text&&!wallAttach){toast('Добавьте текст или прикрепите файл');return}
-  const p={id:uid(),authorId:u.id,text,time:Date.now(),likes:0,reposts:0,comments:[],place:'wall',attach:wallAttach?{...wallAttach}:null};
+  const p={id:uid(),authorId:u.id,text,time:Date.now(),likes:0,reposts:0,comments:[],place:'wall',attach:wallAttach?(wallAttach.items?{type:wallAttach.type,items:wallAttach.items.map(x=>({...x}))}:{...wallAttach}):null};
   posts.push(p);saveAll();closeWall();renderProfile();refreshAll();
   toast('Запись опубликована на стене');
 });
