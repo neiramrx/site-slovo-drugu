@@ -227,9 +227,10 @@ async function kvMutate(key,fn){const cur=(await kvGet(key))||{};const nv=fn(cur
 let pushQueue=Promise.resolve();
 let lastLocalSave=0;
 let pushPending=0; /* сколько операций записи сейчас в полёте — пока они не завершатся, синхронизация не перетирает локальные данные */
-function pushSite(){lastLocalSave=Date.now();pushPending++;const v={users,posts,comms,gmusic:gMusic};pushQueue=pushQueue.then(()=>kvSet('site',v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились')).finally(()=>{pushPending--})}
+let localEpoch=0; /* номер эпохи локальных изменений: если во время фетча что-то сохранилось локально — фетч устарел и не применяется */
+function pushSite(){lastLocalSave=Date.now();localEpoch++;pushPending++;const v={users,posts,comms,gmusic:gMusic};pushQueue=pushQueue.then(()=>kvSet('site',v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились')).finally(()=>{pushPending--})}
 function pushMy(){if(!session)return;const _u=users.find(x=>x.id===session);if(_u){try{local.set('sf_self',_u)}catch(e){}}
-const v={friends,requests,sent,joined,liked,bookmarked,reposted,notifSeen,readMap,chatKeys,bmUnread};pushPending++;pushQueue=pushQueue.then(()=>kvSet('user:'+session,v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились')).finally(()=>{pushPending--})}
+const v={friends,requests,sent,joined,liked,bookmarked,reposted,notifSeen,readMap,chatKeys,bmUnread};localEpoch++;pushPending++;pushQueue=pushQueue.then(()=>kvSet('user:'+session,v)).catch(()=>cloudError('Нет связи с базой — изменения не сохранились')).finally(()=>{pushPending--})}
 function saveAll(){pushSite();pushMy()}
 async function siteMutate(fn){const cur=(await kvGet('site'))||{users,posts,comms,gmusic:gMusic};const nv=fn(cur);await kvSet('site',nv);users=nv.users;posts=nv.posts;comms=nv.comms||[];gMusic=nv.gmusic||gMusic;users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}})}
 async function userMutate(id,fn){const cur=(await kvGet('user:'+id))||{};return await kvMutate('user:'+id,fn)}
@@ -491,11 +492,12 @@ async function syncTick(){
   if(!sb||syncRunning)return;
   syncRunning=true;
   try{
+    const ep=localEpoch; /* эпоха на момент старта фетча */
     const site=await kvGet('site');
-    if(site&&!pushPending&&Date.now()-lastLocalSave>4000){ users=site.users; posts=site.posts||[]; comms=site.comms||[]; gMusic=site.gmusic||gMusic; users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}}); if(migrateGTracks())pushSite(); }
+    if(site&&!pushPending&&localEpoch===ep&&!musicUpload.busy&&Date.now()-lastLocalSave>4000){ users=site.users; posts=site.posts||[]; comms=site.comms||[]; gMusic=site.gmusic||gMusic; users.forEach(u=>{if(!u.media)u.media={photos:[],videos:[],audio:[],thoughts:[]}}); if(migrateGTracks())pushSite(); }
     if(session){
       const my=await kvGet('user:'+session);
-      if(my&&!pushPending){ friends=my.friends||[];requests=my.requests||[];sent=my.sent||[];joined=my.joined||[];
+      if(my&&!pushPending&&localEpoch===ep){ friends=my.friends||[];requests=my.requests||[];sent=my.sent||[];joined=my.joined||[];
         liked=my.liked||[];bookmarked=my.bookmarked||[];reposted=my.reposted||[];
         readMap=my.readMap||{}; bmUnread=my.bmUnread||[]; const newKeys=my.chatKeys||chatKeys;
         const grew=newKeys.length>chatKeys.length; chatKeys=newKeys;
@@ -623,7 +625,7 @@ function postCard(p){
   if(pa)pa.addEventListener('click',()=>openGallery([pa.src],0,{post:p}));
   const pv=el.querySelector('.video-expand');
   if(pv)pv.addEventListener('click',()=>openVideo(p.attach.src,{post:p}));
-  if(p.attach&&p.attach.type==='music-list'&&p.attach.items){
+  if(p.attach.type==='music-list'&&p.attach.items){
     el.querySelectorAll('.post-audio-row').forEach((par,i)=>{
       const it=p.attach.items[i];if(!par||!it)return;
       bindPlayer(par,it.src,it.name||'Трек');
@@ -1726,10 +1728,10 @@ $('#musicDoneBtn').addEventListener('click',async()=>{
   let doneCount=0;
   const wallItems=[];
   try{
-    const u=me();
-    if(!u){closeMusicUpload();return}
     const total=files.length;
     for(const f of files){
+      const u=me(); /* перевыбираем на каждой итерации: если во время загрузки users обновился, пуш должен уйти в актуальный объект */
+      if(!u){closeMusicUpload();return}
       btn.textContent=total>1?('Загружаю '+(doneCount+1)+' из '+total+'...'):'Загружаю...';
       const url=await uploadSafe(f,extOf(f));
       if(!url){f._failed=true;continue}
