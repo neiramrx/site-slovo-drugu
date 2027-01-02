@@ -623,7 +623,7 @@ function postCard(p){
   if(pa)pa.addEventListener('click',()=>openGallery([pa.src],0,{post:p}));
   const pv=el.querySelector('.video-expand');
   if(pv)pv.addEventListener('click',()=>openVideo(p.attach.src,{post:p}));
-  if(p.attach.type==='music-list'&&p.attach.items){
+  if(p.attach&&p.attach.type==='music-list'&&p.attach.items){
     el.querySelectorAll('.post-audio-row').forEach((par,i)=>{
       const it=p.attach.items[i];if(!par||!it)return;
       bindPlayer(par,it.src,it.name||'Трек');
