@@ -586,7 +586,7 @@ function postCard(p){
     if(p.attach.type==='photo'&&p.attach.src) attHtml='<img class="post-attach" src="'+p.attach.src+'" alt="" title="Нажмите, чтобы открыть">';
     else if(p.attach.type==='video'&&p.attach.src) attHtml='<div class="video-wrap"><video controls class="post-attach-file" src="'+p.attach.src+'"></video><button type="button" class="video-expand" title="Открыть в просмотрщике">⛶</button></div>';
     else if(p.attach.type==='music'&&p.attach.src){const mt=trackInfoOf(p.attach.src,p.attach.name);if(p.attach.artist)mt.artist=p.attach.artist;if(p.attach.cover)mt.cover=p.attach.cover;attHtml='<div class="track post-audio-row" data-src="'+p.attach.src+'">'+coverHTML(mt.cover)+'<button class="play-btn">▶</button><div class="track-mid"><div class="track-title">'+escapeHTML(mt.name||'Трек')+'</div>'+(mt.artist?'<div class="track-artist">'+escapeHTML(mt.artist)+'</div>':'')+'<div class="t-bar"><div class="t-fill"></div></div><div class="t-time"><span class="t-cur">0:00</span> / <span class="t-dur">--:--</span></div></div>'+VOL_INPUT+(session?'<button class="track-add" title="Добавить в свой плейлист">+ Добавить</button>':'')+'</div>';}
-    else if(p.attach.type==='music-list'&&p.attach.items){
+    else if(p.attach&&p.attach.type==='music-list'&&p.attach.items){
       attHtml=p.attach.items.map(it=>{
         if(!it||!it.src)return '';
         const mt=trackInfoOf(it.src,it.name);if(it.artist)mt.artist=it.artist;if(it.cover)mt.cover=it.cover;
@@ -634,7 +634,7 @@ function postCard(p){
     });
   }else{
     const par=el.querySelector('.post-audio-row');
-    if(par&&p.attach.src){
+    if(par&&p.attach&&p.attach.src){
       bindPlayer(par,p.attach.src,p.attach.name||'Трек');
       const mt2=trackInfoOf(p.attach.src,p.attach.name);
       if(p.attach.artist)mt2.artist=p.attach.artist;
@@ -2431,95 +2431,7 @@ function closeLightbox(){
   wrap.innerHTML='';
   lbItems=[];lbIdx=0;lbCtx=null;lbVideo=false;lbPh=null;
 }
-/* Панель справа: автор записи, значки-действия и комментарии */
-function renderLbSide(){
-  const side=$('#lbSide');if(!side)return;
-  const ctx=lbCtx;
-  const p=(ctx&&ctx.post)?(posts.find(x=>x.id===ctx.post.id)||null):null;
-  if(!p){
-    const own=(ctx&&ctx.owner)||null;
-    side.innerHTML=(own
-      ?'<div class="lb-side-top">'+avStr(own,'post')+'<div><div class="lb-side-name">'+escapeHTML(own.name)+'</div><div class="lb-side-sub">'+escapeHTML(ctx.label||'Медиафайл')+'</div></div></div>'
-      :'')
-      +'<div class="lb-side-note">'+(lbItems.length>1?'Листайте стрелками ‹ › или клавишами ← → — всего файлов: '+lbItems.length:'Просмотр')+'</div>';
-    return;
-  }
-  const author=userById(p.authorId)||{name:'Неизвестный',color:'#666'};
-  const mine=session&&p.authorId===session;
-  const isLiked=liked.includes(p.id),isBm=bookmarked.includes(p.id),isRep=reposted.includes(p.id);
-  side.innerHTML=
-    '<div class="lb-side-top">'+avStr(author,'post')+
-      '<div><div class="lb-side-name">'+escapeHTML(author.name)+adminBadgeHTML(author)+'</div><div class="lb-side-sub">'+ago(p.time)+(p.edited?' · изменено':'')+'</div></div>'+
-    '</div>'+
-    (p.text?'<div class="lb-side-text">'+linkify(p.text)+'</div>':'')+
-    (p.attach?'':embedHTML(firstUrl(p.text))+linkCardHTML(firstUrl(p.text)))+
-    '<div class="lb-actions">'+
-      '<button class="lb-act like'+(isLiked?' liked':'')+'" data-a="like">❤ <span>'+(p.likes||0)+'</span></button>'+
-      '<button class="lb-act" data-a="comment" title="Написать комментарий">💬 <span>'+(p.comments?p.comments.length:0)+'</span></button>'+
-      '<button class="lb-act'+(isRep?' liked':'')+'" data-a="repost" title="Поделиться">↪ <span>'+(p.reposts||0)+'</span></button>'+
-      '<button class="lb-act bm'+(isBm?' bm':'')+'" data-a="bm" title="В закладки">🔖</button>'+
-      ((mine||adminActive())?'<button class="lb-act del" data-a="del" title="Удалить запись">🗑</button>':'')+
-    '</div>'+
-    '<div class="lb-comments">'+
-      ((p.comments||[]).length?'':'<div class="lb-no-comments">Оставьте первый комментарий</div>')+
-      (p.comments||[]).map(c=>{
-        const own=session&&c.uid===session;
-        return '<div class="comment" data-ctime="'+c.time+'">'+avStr(userById(c.uid),'cmt')+
-          '<div class="comment-main"><div class="comment-name">'+escapeHTML(c.name)+adminBadgeHTML(userById(c.uid))+'</div><div class="comment-text">'+linkify(c.text)+'</div><div class="post-time">'+ago(c.time)+'</div></div>'+
-          ((own||adminActive())?'<span class="comment-tools"><button class="c-del" title="Удалить комментарий">🗑</button></span>':'')+
-        '</div>';
-      }).join('')+
-      '<div class="comment-input lb-comment-input"><input type="text" placeholder="Ваш комментарий..."><button class="btn-primary" style="padding:7px 14px;font-size:13px">OK</button></div>'+
-    '</div>';
-  enhanceLinkCards(side);
-  const refresh=()=>{renderLbSide();renderFeed()};
-  side.querySelector('[data-a=like]').addEventListener('click',()=>{
-    if(!session){openAuth();return}
-    const i=liked.indexOf(p.id);
-    if(i<0){liked.push(p.id);siteMutate(s=>{const q=s.posts.find(x=>x.id===p.id);if(q)q.likes=(q.likes||0)+1;return s})}
-    else{liked.splice(i,1);siteMutate(s=>{const q=s.posts.find(x=>x.id===p.id);if(q)q.likes=Math.max(0,(q.likes||0)-1);return s})}
-    pushMy();refresh();renderBookmarks();
-  });
-  side.querySelector('[data-a=comment]').addEventListener('click',()=>{
-    const inp=side.querySelector('.lb-comment-input input');if(inp)inp.focus();
-  });
-  side.querySelector('[data-a=repost]').addEventListener('click',()=>openRepostModal(p));
-  side.querySelector('[data-a=bm]').addEventListener('click',()=>{
-    if(!session){openAuth();return}
-    const i=bookmarked.indexOf(p.id);
-    if(i<0){bookmarked.push(p.id);if(!bmUnread.includes(p.id))bmUnread.push(p.id);toast('Добавлено в закладки')}
-    else{bookmarked.splice(i,1);bmUnread=bmUnread.filter(x=>x!==p.id);toast('Убрано из закладок')}
-    pushMy();updateBadges();refresh();
-  });
-  const del=side.querySelector('[data-a=del]');
-  if(del)del.addEventListener('click',()=>{
-    askConfirm('Вы действительно хотите удалить эту запись?','Удалить',async()=>{
-      await siteMutate(s=>{s.posts=s.posts.filter(x=>x.id!==p.id);return s});try{if(p.attach&&p.attach.src)delStorage(p.attach.src)}catch(e){}
-      liked=liked.filter(id=>id!==p.id);bookmarked=bookmarked.filter(id=>id!==p.id);reposted=reposted.filter(id=>id!==p.id);
-      pushMy();refreshAll();updateBadges();toast('Запись удалена');
-      closeLightbox();
-    });
-  });
-  const ci=side.querySelector('.lb-comment-input');
-  const send=()=>{
-    const inp=ci.querySelector('input');const text=inp.value.trim();
-    if(!text)return;
-    if(!session){openAuth();toast('Войдите, чтобы комментировать');return}
-    const c={uid:session,name:me().name,text,time:Date.now()};
-    openComments.add(p.id);
-    mutatePost(p.id,q=>{(q.comments=q.comments||[]).push(c)}).then(ok=>{inp.value='';if(ok)renderLbSide()});
-  };
-  ci.querySelector('button').addEventListener('click',send);
-  ci.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter')send()});
-  attachEmoji(ci.querySelector('input'),ci,ci.querySelector('button'));
-  side.querySelectorAll('.c-del').forEach(btn=>btn.addEventListener('click',()=>{
-    const wrapc=btn.closest('.comment');const tm=+wrapc.dataset.ctime;
-    askConfirm('Удалить ваш комментарий?','Удалить',async()=>{
-      const ok=await mutatePost(p.id,q=>{if(q.comments)q.comments=q.comments.filter(c=>c.time!==tm)});
-      if(ok){toast('Комментарий удалён');renderLbSide()}
-    });
-  }));
-}
+/* Панель справа: единая версия ниже — старая копия удалена, чтобы не мешала правкам */
 $('#lbMedia').addEventListener('click',e=>e.stopPropagation());
 $('#lightboxClose').addEventListener('click',e=>{e.stopPropagation();closeLightbox()});
 $('#lbPrev').addEventListener('click',e=>{e.stopPropagation();if(!lbItems.length)return;lbIdx=(lbIdx-1+lbItems.length)%lbItems.length;lbRender()});
@@ -2716,15 +2628,11 @@ async function saveMcomms(){
   try{await kvSet('mcomms',mcommsCache)}
   catch(e){toast('Нет связи с базой — изменения не сохранились')}
 }
-(function ensureLbInputBar(){
-  const fr=document.getElementById('lbFrame');if(!fr)return;
-  if(!document.getElementById('lbInputBar')){
-    const bar=document.createElement('div');bar.id='lbInputBar';bar.style.display='none';
-    fr.appendChild(bar);
-  }
-})();
 function renderLbInputBar(){
-  const bar=document.getElementById('lbInputBar');if(!bar)return;
+  const side=$('#lbSide');if(!side)return;
+  let bar=document.getElementById('lbInputBar');
+  if(!bar){bar=document.createElement('div');bar.id='lbInputBar';bar.style.display='none'}
+  if(bar.parentNode!==side)side.appendChild(bar);
   const ctx=lbCtx;
   const p=(ctx&&ctx.post)?(posts.find(x=>x.id===ctx.post.id)||null):null;
   const it=lbItems[lbIdx];
@@ -2732,7 +2640,6 @@ function renderLbInputBar(){
   if(!p&&!mUrl){bar.style.display='none';return}
   bar.style.display='flex';
   bar.innerHTML='<input type="text" placeholder="Написать комментарий..." autocomplete="off">'
-    +'<button class="lb-emoji" title="Эмодзи">🙂</button>'
     +'<button class="lb-send" title="Отправить">➤</button>';
   const inp=bar.querySelector('input');
   const send=()=>{
@@ -2752,11 +2659,10 @@ function renderLbInputBar(){
   };
   bar.querySelector('.lb-send').addEventListener('click',send);
   inp.addEventListener('keydown',e=>{if(e.key==='Enter')send();e.stopPropagation()});
-  attachEmoji(inp,bar,bar.querySelector('.lb-emoji'));
+  attachEmoji(inp,bar,bar.querySelector('.lb-send'));
 }
 function renderLbSide(){
   ensureMcomms();
-  renderLbInputBar();
   const side=$('#lbSide');if(!side)return;
   const ctx=lbCtx;
   const p=(ctx&&ctx.post)?(posts.find(x=>x.id===ctx.post.id)||null):null;
@@ -2786,6 +2692,7 @@ function renderLbSide(){
         saveMcomms();renderLbSide();toast('Комментарий удалён');
       });
     }));
+    renderLbInputBar();
     return;
   }
   const author=userById(p.authorId)||{name:'Неизвестный',color:'#666'};
@@ -2851,6 +2758,7 @@ function renderLbSide(){
       if(ok){toast('Комментарий удалён');renderLbSide()}
     });
   }));
+  renderLbInputBar();
 }
 /* Пока печатаете в строке комментария — стрелки и Escape не уводят со страницы */
 document.addEventListener('keydown',e=>{
