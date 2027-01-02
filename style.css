@@ -935,13 +935,14 @@ body.locked #authClose{display:none}
 }
 #lightbox #lbMedia{flex:1 1 auto;min-height:0;width:100%}
 #lightbox #lbInputBar{
+  position:sticky;bottom:0;z-index:2;
   flex:0 0 auto;display:none;align-items:center;gap:8px;
-  padding:8px 12px;background:rgba(12,15,22,.96);
-  border-top:1px solid var(--border);border-radius:0 0 0 16px;
+  margin-top:12px;padding-top:10px;
+  background:var(--panel);
+  border-top:1px solid var(--border);
 }
-body.light #lightbox #lbInputBar{background:rgba(255,255,255,.96)}
+body.light #lightbox #lbInputBar{background:var(--panel)}
 #lightbox #lbInputBar input{flex:1 1 auto;height:38px}
-#lightbox #lbInputBar .lb-emoji{font-size:18px;padding:0 8px;flex:0 0 auto}
 #lightbox #lbInputBar .lb-send{flex:0 0 auto;background:var(--accent2);color:#fff;border-radius:10px;padding:8px 16px;font-size:13px}
 #lightbox #lbSide{
   width:320px;flex:0 0 320px;align-self:stretch;

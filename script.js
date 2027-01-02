@@ -1655,15 +1655,27 @@ function openMusicUpload(kind){
   $('#musicDoneBtn').disabled=true;$('#musicDoneBtn').textContent='Готово';
   $('#musicUploadModal').classList.add('open');
 }
-function stageMusicFile(kind,f){
-  f._name=stripExt(f.name);
-  musicUpload.kind=kind;musicUpload.files=[f];
-  $('#musicDoneBtn').disabled=false;
+function stageMusicFiles(kind,files){
+  const ok=[];
+  for(const f of (files||[])){
+    if(!/audio\//.test(f.type||'')&&!/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name)){toast('\u00ab'+f.name+'\u00bb \u2014 это не аудиофайл, пропустила');continue}
+    if(f.size>MUSIC_MAX_SIZE){toast('\u00ab'+f.name+'\u00bb больше 48 МБ \u2014 пропустила');continue}
+    ok.push(f);
+  }
+  if(!ok.length)return;
+  musicUpload.kind=kind;
+  const room=MUSIC_MAX_FILES-(musicUpload.files||[]).length;
+  if(room<=0){toast('Максимум '+MUSIC_MAX_FILES+' треков за раз');return}
+  const add=ok.slice(0,room);
+  add.forEach(f=>{f._name=stripExt(f.name)});
+  musicUpload.files=(musicUpload.files||[]).concat(add);
+  if(ok.length>room)toast('Максимум '+MUSIC_MAX_FILES+' треков за раз \u2014 лишние не добавились');
   renderMusicFiles();
   $('#musicUploadModal').classList.add('open');
   const first=$('#musicFilesList .music-file-name');
   if(first){first.focus();first.select()}
 }
+function stageMusicFile(kind,f){stageMusicFiles(kind,[f])}
 function closeMusicUpload(){$('#musicUploadModal').classList.remove('open')}
 $('#musicDrop').addEventListener('click',()=>$('#musicModalFile').click());
 $('#musicUploadClose').addEventListener('click',closeMusicUpload);
@@ -1772,14 +1784,17 @@ function mediaFilePick(kind){
   const inp=$('#mediaFileInput');
   inp.accept=ACCEPT_MAP[kind]||'image/*';
   inp.dataset.kind=kind;
+  inp.multiple=(kind==='music'||kind==='music-global'||kind==='wall-music');
   inp.click();
 }
 function inpKind(){return $('#mediaFileInput').dataset.kind||'photo'}
 $('#mediaFileInput').addEventListener('change',async e=>{
-  const f=e.target.files[0];if(!f)return;
-  e.target.value='';
+  const picked=[...e.target.files];e.target.value='';
+  if(!picked.length)return;
   if(!session){openAuth();return}
   const kind=inpKind();
+  if(kind==='music'||kind==='music-global'||kind==='wall-music'){stageMusicFiles(kind,picked);return}
+  const f=picked[0];
   if(f.size>48*1024*1024){toast('Файл больше 48 МБ — выберите поменьше');return}
   if(kind==='photo'||kind==='photos'||kind==='gallery-photo'||kind==='wall-photo'){
     toast('Загружаю фото...');
